@@ -338,7 +338,7 @@ function payoutRow(po) {
     ${bukti ? `<span class="text-xs text-slate-400 mono">Bukti: ${esc(bukti)}</span>` : ''}
     ${po.status === 'DIAJUKAN' ? (sendiri ? '<span class="text-amber-300">menunggu persetujuan admin lain</span>' : `<button class="btn btn-g" onclick="setujuiPayout('${po.id}',${isManual})">${isManual ? 'Setujui payout manual' : 'Setujui &amp; kirim'}</button>`) : ''}
     ${['DISETUJUI', 'DIPROSES', 'MANUAL'].includes(po.status) ? (isManual
-      ? `<button class="btn btn-p" onclick="formKonfirmasiManual('${po.id}')">Konfirmasi dengan bukti</button>`
+      ? `<button class="btn btn-p" onclick="formKonfirmasiManual('${po.id}')">Konfirmasi dengan bukti</button><span class="text-slate-400">serahkan/transfer uang lalu konfirmasi bukti agar pinjaman AKTIF</span>`
       : `<button class="btn" onclick="act('simpin-payout',{action:'kirim_ulang',payout_id:'${po.id}'},'Dikirim ulang')">Kirim ulang</button><span class="text-slate-500">status dicek otomatis tiap menit</span>`) : ''}
     ${isManual && ['DIAJUKAN', 'DISETUJUI', 'MANUAL'].includes(po.status) ? `<button class="btn btn-r" onclick="batalkanManual('${po.id}')">Batalkan</button>` : ''}
     ${po.fail_reason ? `<span class="text-red-300">${esc(po.fail_reason)}</span>` : ''}</div>`;
