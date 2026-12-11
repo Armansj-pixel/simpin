@@ -22,6 +22,11 @@
   td{padding:7px 8px;font-size:12px;border-bottom:1px solid #1a2130;vertical-align:top}
   .tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid #334155;background:#1b2332}
   .ok{color:#34d399;border-color:#065f46}.warn{color:#fbbf24;border-color:#92400e}.bad{color:#f87171;border-color:#991b1b}.info{color:#60a5fa;border-color:#1e40af}
+  @media print {
+    body * { visibility: hidden !important; }
+    #kwitansi-card, #kwitansi-card * { visibility: visible !important; }
+    #kwitansi-card { position: fixed; left: 0; top: 0; width: 100%; background: #fff !important; color: #111 !important; border: none !important; box-shadow: none !important; }
+  }
 </style>
 </head>
 <body class="min-h-screen">
@@ -315,7 +320,12 @@ function vPinjaman() {
     return `<div class="card p-4 space-y-3">
       <div class="flex flex-wrap justify-between gap-2"><div><b class="text-white">${esc(l.peminjam?.nama)}</b> ${tag(l.status)}
         <div class="text-xs text-slate-400 mt-1">${l.produk_kode} · ${l.tenor} bln · pokok <span class="mono text-white">${rp(l.pokok)}</span> · cair bersih <span class="mono text-emerald-400">${rp(l.pencairan_bersih)}</span>${l.titipan_status ? ' · simpanan ' + tag(l.titipan_status) : ''}</div></div>
-        ${l.status === 'MENUNGGU_PENCAIRAN' && (!poPinj || ['DIAJUKAN', 'DISETUJUI'].includes(poPinj.status)) ? `<button class="btn btn-r self-start" onclick="tolak('${l.id}','batalkan')">Batalkan pinjaman</button>` : ''}</div>
+        <div class="flex flex-wrap gap-1 self-start">
+          ${poPinj?.status === 'BERHASIL' ? `<button class="btn btn-p" onclick="bukaKwitansiPayout('${poPinj.id}')">Kwitansi Pencairan</button>` : ''}
+          ${poSimp?.status === 'BERHASIL' ? `<button class="btn" onclick="bukaKwitansiPayout('${poSimp.id}')">Kwitansi Simpanan</button>` : ''}
+          ${['AKTIF', 'TUNGGAKAN', 'LUNAS'].includes(l.status) ? `<button class="btn" onclick="bukaRingkasanWa('${l.id}')">Ringkasan &amp; WA</button>` : ''}
+          ${l.status === 'MENUNGGU_PENCAIRAN' && (!poPinj || ['DIAJUKAN', 'DISETUJUI'].includes(poPinj.status)) ? `<button class="btn btn-r" onclick="tolak('${l.id}','batalkan')">Batalkan pinjaman</button>` : ''}
+        </div></div>
       ${l.status === 'MENUNGGU_PENCAIRAN' ? `<div class="text-xs space-y-2"><div class="text-slate-400">Pencairan ke rekening/tunai anggota (maker-checker: pengaju dan penyetuju harus admin berbeda).</div>
         ${poPinj ? payoutRow(poPinj) : `<div class="flex gap-2 flex-wrap items-center">${pilihSumber}${pilihRek}<button class="btn btn-p" onclick="ajukanPayout('${l.id}','PINJAMAN')">Ajukan payout</button></div>`}</div>` : ''}
       ${l.status === 'LUNAS' && l.titipan_status === 'DAPAT_DICAIRKAN' ? `<div class="text-xs space-y-2"><div class="text-slate-400">Simpanan wajib dapat dicairkan (dipotong biaya transfer).</div>
@@ -323,7 +333,7 @@ function vPinjaman() {
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
-          <td class="text-right space-x-1">${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="kirimWa('${a.id}')">Kirim WA</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+          <td class="text-right space-x-1">${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="kirimWa('${a.id}')">Kirim WA</button><button class="btn" onclick="bagikanTagihanWa('${a.id}')">Bagikan WA</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
         <p class="text-[11px] text-slate-500">Pembayaran tercatat otomatis dari Borderpay; tidak ada tombol "lunas manual" agar ledger tetap cocok dengan saldo gateway.</p>` : ''}
     </div>`;
   }).join('') : '<div class="card p-4 text-xs text-slate-500">Belum ada pinjaman.</div>');
@@ -332,7 +342,7 @@ function payoutRow(po) {
   const sendiri = po.diajukan_oleh === S.admin_id;
   const sumber = po.sumber || '';
   const isManual = sumber === 'MANUAL' || po.status === 'MANUAL';
-  const bukti = po.bukti || po.bukti_ref || po.referensi_manual || '';
+  const bukti = po.bukti || po.bukti_manual || po.referensi_manual || '';
   return `<div class="flex flex-wrap items-center gap-2 p-2 rounded bg-[#0b0e14] border border-slate-800">
     <span class="mono">${rp(po.nominal_transfer)}</span> ${sumber ? tag(sumber) : ''} ${tag(po.status)}
     ${bukti ? `<span class="text-xs text-slate-400 mono">Bukti: ${esc(bukti)}</span>` : ''}
@@ -340,6 +350,7 @@ function payoutRow(po) {
     ${['DISETUJUI', 'DIPROSES', 'MANUAL'].includes(po.status) ? (isManual
       ? `<button class="btn btn-p" onclick="formKonfirmasiManual('${po.id}')">Konfirmasi dengan bukti</button><span class="text-slate-400">serahkan/transfer uang lalu konfirmasi bukti agar pinjaman AKTIF</span>`
       : `<button class="btn" onclick="act('simpin-payout',{action:'kirim_ulang',payout_id:'${po.id}'},'Dikirim ulang')">Kirim ulang</button><span class="text-slate-500">status dicek otomatis tiap menit</span>`) : ''}
+    ${['BERHASIL', 'DISETUJUI', 'DIPROSES'].includes(po.status) ? `<button class="btn" onclick="bukaKwitansiPayout('${po.id}')">${po.status === 'BERHASIL' ? 'Kwitansi &amp; WA' : 'Bukti &amp; WA'}</button>` : ''}
     ${isManual && ['DIAJUKAN', 'DISETUJUI', 'MANUAL'].includes(po.status) ? `<button class="btn btn-r" onclick="batalkanManual('${po.id}')">Batalkan</button>` : ''}
     ${po.fail_reason ? `<span class="text-red-300">${esc(po.fail_reason)}</span>` : ''}</div>`;
 }
@@ -379,10 +390,323 @@ function batalkanManual(id) {
 }
 async function linkBayar(id) {
   const r = await act('simpin-admin', { action: 'buat_link', angsuran_id: id }, null);
-  if (r?.pay_url) modal(`<h3 class="font-bold text-white">Link bayar</h3><input class="inp mono" readonly value="${esc(r.pay_url)}" onclick="this.select()" />
-    <div class="text-xs text-slate-400">Total bayar anggota ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)}).</div><div class="flex justify-end"><button class="btn" onclick="closeModal()">Tutup</button></div>`);
+  if (!r?.pay_url) return;
+  const a = S.angsuran_belum_lunas.find((x) => x.id === id);
+  const l = a ? S.pinjaman.find((x) => x.id === a.pinjaman_id) : null;
+  const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
+  const hp = pm?.no_hp || l?.peminjam?.no_hp || '';
+  const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
+  const pesan = [
+    `*TAGIHAN ANGSURAN SIMPIN*`,
+    `Nama: ${nama}`,
+    a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : '',
+    a ? `Jatuh tempo: ${a.jatuh_tempo}` : '',
+    `Total bayar: ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)})`,
+    `Link bayar QRIS: ${r.pay_url}`,
+    `Terima kasih.`,
+  ].filter(Boolean).join('\n');
+  bukaShareWaModal('Link bayar & bagikan WA', hp, pesan, `<input class="inp mono" readonly value="${esc(r.pay_url)}" onclick="this.select()" />
+    <div class="text-xs text-slate-400">Total bayar anggota ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)}).</div>`);
 }
 function kirimWa(id) { act('simpin-wa', { action: 'kirim_pengingat', angsuran_id: id }, 'Pengingat diproses (cek tab WhatsApp)'); }
+
+// ----- Kwitansi & Bagikan WhatsApp -----
+let _kwData = null;
+const waPhone = (hp) => {
+  let s = String(hp || '').replace(/\D/g, '');
+  if (s.startsWith('0')) s = '62' + s.slice(1);
+  else if (s.startsWith('8')) s = '62' + s;
+  return s;
+};
+const waUrl = (hp, text) => {
+  const p = waPhone(hp);
+  return `https://wa.me/${p ? p : ''}?text=${encodeURIComponent(text || '')}`;
+};
+const tglJam = (d) => d ? String(d).slice(0, 16).replace('T', ' ') : '-';
+async function salinTeks(txt) {
+  try {
+    if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(txt);
+    else {
+      const ta = document.createElement('textarea'); ta.value = txt; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    toast('Pesan disalin ke clipboard', 'ok');
+  } catch { toast('Gagal menyalin otomatis, silakan salin manual.', 'error'); }
+}
+function syncWaLink(hp) {
+  const el = $('kw-wa-msg'), a = $('kw-wa-a');
+  if (el && a) a.href = waUrl(hp, el.value);
+}
+function bukaShareWaModal(judul, hp, pesan, extraHtml = '') {
+  modal(`<h3 class="font-bold text-white">${esc(judul)}</h3>
+    ${extraHtml}
+    <label class="text-xs text-slate-400">Pesan WhatsApp ${hp ? '(' + esc(hp) + ')' : '(nomor WA belum tersimpan — pilih kontak di WA)'}</label>
+    <textarea id="kw-wa-msg" rows="6" class="inp mono text-xs" oninput="syncWaLink('${esc(hp)}')">${esc(pesan)}</textarea>
+    <div class="flex flex-wrap justify-end gap-2">
+      <button class="btn" onclick="salinTeks($('kw-wa-msg').value)">Salin pesan</button>
+      <a id="kw-wa-a" href="${esc(waUrl(hp, pesan))}" target="_blank" rel="noopener noreferrer" class="btn btn-g">Buka WhatsApp</a>
+      <button class="btn" onclick="closeModal()">Tutup</button>
+    </div>`);
+}
+function bukaKwitansiModal(d) {
+  _kwData = d;
+  const statusOk = ['BERHASIL', 'LUNAS', 'AKTIF', 'TERCATAT'].includes(d.status);
+  modal(`<div id="kwitansi-card" class="bg-white text-slate-900 rounded-xl p-5 space-y-3 border border-slate-200">
+      <div class="flex items-start justify-between gap-2 border-b border-dashed border-slate-300 pb-3">
+        <div>
+          <div class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">SIMPIN · Bukti Transaksi</div>
+          <div class="text-base font-extrabold text-slate-900">${esc(d.judul)}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${statusOk ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-amber-50 text-amber-700 border-amber-300'}">${esc(d.status)}</span>
+      </div>
+      <div class="space-y-1.5 text-xs">
+        <div class="flex justify-between gap-3"><span class="text-slate-500">No. Referensi</span><span class="mono font-semibold text-right">${esc(d.ref || '-')}</span></div>
+        <div class="flex justify-between gap-3"><span class="text-slate-500">Tanggal</span><span class="mono text-right">${esc(d.tanggal || '-')}</span></div>
+        ${d.pihak ? `<div class="flex justify-between gap-3"><span class="text-slate-500">Pihak / Anggota</span><span class="font-semibold text-right">${esc(d.pihak)}</span></div>` : ''}
+        ${d.baris.map(([k, v]) => `<div class="flex justify-between gap-3"><span class="text-slate-500">${esc(k)}</span><span class="mono text-right">${esc(v)}</span></div>`).join('')}
+      </div>
+      <div class="border-t border-dashed border-slate-300 pt-3">
+        <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-600">${esc(d.nominalLabel || 'Nominal')}</span>
+          <span class="text-lg font-extrabold mono text-slate-900">${rp(d.nominal)}</span>
+        </div>
+      </div>
+      ${d.catatan ? `<div class="text-[11px] text-slate-500">${esc(d.catatan)}</div>` : ''}
+      <div class="text-[10px] text-slate-400 text-center pt-1 border-t border-slate-100">Dokumen ini diterbitkan otomatis oleh sistem SIMPIN</div>
+    </div>
+    <div class="space-y-2 pt-1">
+      <label class="text-xs text-slate-400">Pesan untuk dibagikan ke WhatsApp ${d.noHp ? '(' + esc(d.noHp) + ')' : '(pilih kontak di WA)'}</label>
+      <textarea id="kw-wa-msg" rows="5" class="inp mono text-xs" oninput="syncWaLink('${esc(d.noHp || '')}')">${esc(d.waText)}</textarea>
+      <div class="flex flex-wrap justify-between gap-2">
+        <div class="flex flex-wrap gap-1.5">
+          <button class="btn btn-p" onclick="unduhKwitansiPng()">Unduh PNG</button>
+          <button class="btn" onclick="window.print()">Cetak / PDF</button>
+          <button class="btn" onclick="salinTeks($('kw-wa-msg').value)">Salin teks</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5">
+          <a id="kw-wa-a" href="${esc(waUrl(d.noHp, d.waText))}" target="_blank" rel="noopener noreferrer" class="btn btn-g">Bagikan WA</a>
+          <button class="btn" onclick="closeModal()">Tutup</button>
+        </div>
+      </div>
+    </div>`);
+}
+function unduhKwitansiPng() {
+  if (!_kwData) return;
+  const d = _kwData, scale = 2, w = 520, pad = 28;
+  const rows = [
+    ['No. Referensi', d.ref || '-'],
+    ['Tanggal', d.tanggal || '-'],
+    ...(d.pihak ? [['Pihak / Anggota', d.pihak]] : []),
+    ...d.baris,
+  ];
+  const h = 230 + rows.length * 26 + (d.catatan ? 26 : 0);
+  const c = document.createElement('canvas');
+  c.width = w * scale; c.height = h * scale;
+  const ctx = c.getContext('2d');
+  ctx.scale(scale, scale);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, w - 2, h - 2);
+
+  let y = 34;
+  ctx.fillStyle = '#64748b'; ctx.font = 'bold 11px Inter, system-ui, sans-serif';
+  ctx.fillText('SIMPIN · BUKTI TRANSAKSI', pad, y);
+  y += 22;
+  ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Inter, system-ui, sans-serif';
+  ctx.fillText(d.judul, pad, y);
+
+  // Status badge
+  const st = String(d.status || '');
+  ctx.font = 'bold 11px Inter, system-ui, sans-serif';
+  const sw = ctx.measureText(st).width + 16;
+  ctx.fillStyle = ['BERHASIL', 'LUNAS', 'AKTIF', 'TERCATAT'].includes(st) ? '#ecfdf5' : '#fffbeb';
+  ctx.fillRect(w - pad - sw, 24, sw, 22);
+  ctx.fillStyle = ['BERHASIL', 'LUNAS', 'AKTIF', 'TERCATAT'].includes(st) ? '#047857' : '#b45309';
+  ctx.fillText(st, w - pad - sw + 8, 39);
+
+  y += 16;
+  ctx.strokeStyle = '#cbd5e1'; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+  ctx.setLineDash([]);
+  y += 24;
+
+  for (const [k, v] of rows) {
+    ctx.fillStyle = '#64748b'; ctx.font = '12px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+    ctx.fillText(String(k), pad, y);
+    ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right';
+    ctx.fillText(String(v).slice(0, 40), w - pad, y);
+    y += 26;
+  }
+  ctx.textAlign = 'left';
+  y += 4;
+  ctx.strokeStyle = '#cbd5e1'; ctx.setLineDash([5, 4]);
+  ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
+  ctx.setLineDash([]);
+  y += 16;
+
+  ctx.fillStyle = '#f8fafc'; ctx.fillRect(pad, y, w - pad * 2, 52);
+  ctx.strokeStyle = '#e2e8f0'; ctx.strokeRect(pad, y, w - pad * 2, 52);
+  ctx.fillStyle = '#475569'; ctx.font = 'bold 12px Inter, system-ui, sans-serif';
+  ctx.fillText(d.nominalLabel || 'Nominal', pad + 14, y + 31);
+  ctx.fillStyle = '#0f172a'; ctx.font = 'bold 19px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right';
+  ctx.fillText(rp(d.nominal), w - pad - 14, y + 33);
+  ctx.textAlign = 'left';
+  y += 72;
+
+  if (d.catatan) {
+    ctx.fillStyle = '#64748b'; ctx.font = '11px Inter, system-ui, sans-serif';
+    ctx.fillText(String(d.catatan).slice(0, 72), pad, y);
+    y += 24;
+  }
+  ctx.fillStyle = '#94a3b8'; ctx.font = '10px Inter, system-ui, sans-serif';
+  ctx.fillText('Dokumen ini diterbitkan otomatis oleh sistem SIMPIN', pad, y);
+
+  c.toBlob((blob) => {
+    if (!blob) return toast('Gagal membuat gambar kwitansi.', 'error');
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `kwitansi-${String(d.ref || 'simpin').replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast('Gambar kwitansi diunduh', 'ok');
+  }, 'image/png');
+}
+function bukaKwitansiPayout(payoutId) {
+  const po = S.payout.find((x) => x.id === payoutId);
+  if (!po) return;
+  const l = S.pinjaman.find((x) => x.id === po.pinjaman_id);
+  const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
+  const nama = pm?.nama || l?.peminjam?.nama || '-';
+  const noHp = pm?.no_hp || l?.peminjam?.no_hp || '';
+  const rk = po.rekening_id && pm ? pm.rekening.find((r) => r.id === po.rekening_id) : null;
+  const rekLabel = rk ? `${rk.bank_code} ${rk.account_number} a.n. ${rk.account_name}` : (po.sumber === 'MANUAL' ? 'Tunai / Rekening Manual' : '-');
+  const bukti = po.bukti || po.bukti_manual || po.referensi_manual || po.provider_ref || po.ref || '-';
+  const jenis = po.jenis === 'PENCAIRAN_SIMPANAN' ? 'Pencairan Simpanan Wajib' : 'Pencairan Pinjaman';
+  const sumber = po.sumber === 'MANUAL' ? 'Kas Manual (Tunai/Bank)' : (po.sumber || 'Borderpay');
+  const tanggal = tglJam(po.selesai_at || po.updated_at || po.created_at);
+  const baris = [
+    ['Jenis Transaksi', jenis],
+    ...(l ? [['Produk / Tenor', `${l.produk_kode} · ${l.tenor} bln`]] : []),
+    ...(l && po.jenis !== 'PENCAIRAN_SIMPANAN' ? [['Pokok Pinjaman', rp(l.pokok)]] : []),
+    ['Sumber Dana', sumber],
+    ['Tujuan', rekLabel],
+    ['Bukti / No. Resi', bukti],
+    ...(Number(po.biaya_aktual || po.fee || 0) > 0 ? [['Biaya Transfer', rp(po.biaya_aktual || po.fee)]] : []),
+  ];
+  const waText = [
+    `*KWITANSI ${jenis.toUpperCase()} — SIMPIN*`,
+    `No. Ref: ${po.ref || po.id}`,
+    `Tanggal: ${tanggal}`,
+    `Nama: ${nama}`,
+    l ? `Produk: ${l.produk_kode} (${l.tenor} bln)` : '',
+    `Sumber: ${sumber}`,
+    `Tujuan: ${rekLabel}`,
+    `Bukti/Resi: ${bukti}`,
+    `*Nominal Diterima: ${rp(po.nominal_transfer)}*`,
+    `Status: ${po.status}`,
+    `Terima kasih.`,
+  ].filter(Boolean).join('\n');
+  bukaKwitansiModal({
+    judul: jenis.toUpperCase(),
+    ref: po.ref || po.id,
+    tanggal,
+    status: po.status,
+    pihak: nama,
+    noHp,
+    baris,
+    nominalLabel: 'Nominal Dicairkan',
+    nominal: po.nominal_transfer,
+    catatan: l ? `Pinjaman pokok ${rp(l.pokok)} · status pinjaman ${l.status}` : '',
+    waText,
+  });
+}
+function bukaRingkasanWa(pinjamanId) {
+  const l = S.pinjaman.find((x) => x.id === pinjamanId);
+  if (!l) return;
+  const pm = S.peminjam.find((x) => x.id === l.peminjam_id);
+  const nama = pm?.nama || l.peminjam?.nama || '-';
+  const noHp = pm?.no_hp || l.peminjam?.no_hp || '';
+  const angs = S.angsuran_belum_lunas.filter((a) => a.pinjaman_id === l.id);
+  const next = angs[0];
+  const baris = [
+    ['Produk / Tenor', `${l.produk_kode} · ${l.tenor} bln`],
+    ['Pokok Pinjaman', rp(l.pokok)],
+    ['Cair Bersih', rp(l.pencairan_bersih)],
+    ['Sisa Angsuran', `${angs.length} kali belum lunas`],
+    ...(next ? [['Tagihan Berikutnya', `#${next.ke} · ${next.jatuh_tempo} (${rp(next.total)})`]] : []),
+  ];
+  const waText = [
+    `*RINGKASAN PINJAMAN — SIMPIN*`,
+    `Nama: ${nama}`,
+    `Produk: ${l.produk_kode} (${l.tenor} bln)`,
+    `Pokok: ${rp(l.pokok)}`,
+    `Status: ${l.status}`,
+    next ? `Angsuran berikutnya (#${next.ke}): ${rp(next.total)} (jatuh tempo ${next.jatuh_tempo})` : `Semua angsuran telah lunas.`,
+    `Terima kasih.`,
+  ].join('\n');
+  bukaKwitansiModal({
+    judul: 'RINGKASAN PINJAMAN',
+    ref: l.id.slice(0, 8).toUpperCase(),
+    tanggal: tglJam(l.tgl_cair || l.tgl_pengajuan),
+    status: l.status,
+    pihak: nama,
+    noHp,
+    baris,
+    nominalLabel: next ? `Angsuran #${next.ke} (${next.jatuh_tempo})` : 'Pokok Pinjaman',
+    nominal: next ? next.total : l.pokok,
+    waText,
+  });
+}
+function bagikanTagihanWa(angsuranId) {
+  const a = S.angsuran_belum_lunas.find((x) => x.id === angsuranId);
+  if (!a) return;
+  const l = S.pinjaman.find((x) => x.id === a.pinjaman_id);
+  const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
+  const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
+  const noHp = pm?.no_hp || l?.peminjam?.no_hp || '';
+  const pesan = [
+    `*PENGINGAT ANGSURAN SIMPIN*`,
+    `Yth. ${nama},`,
+    `Angsuran ke-${a.ke} (${l?.produk_kode || ''})`,
+    `Jatuh tempo: ${a.jatuh_tempo}`,
+    a.denda > 0 ? `Denda keterlambatan: ${rp(a.denda)}` : '',
+    `*Total tagihan: ${rp(a.total)}*`,
+    `Status: ${a.status}`,
+    `Mohon konfirmasi atau hubungi admin untuk link pembayaran QRIS. Terima kasih.`,
+  ].filter(Boolean).join('\n');
+  bukaShareWaModal(`Bagikan tagihan #${a.ke} ke WhatsApp`, noHp, pesan);
+}
+function bukaKwitansiJurnal(idx) {
+  const row = S.jurnal[idx];
+  if (!row) return;
+  const ref = row.jurnal?.referensi || ('JRN-' + row.id);
+  const same = S.jurnal.filter((r) => (r.jurnal?.referensi || ('JRN-' + r.id)) === ref);
+  const nominal = same.reduce((s, r) => s + Number(r.debit || 0), 0) || Number(row.debit || row.kredit || 0);
+  const tanggal = tglJam(row.jurnal?.tanggal);
+  const ket = row.jurnal?.keterangan || '-';
+  const baris = same.map((r) => [
+    r.akun_kode,
+    r.debit > 0 ? `D ${rp(r.debit)}` : `K ${rp(r.kredit)}`,
+  ]);
+  const waText = [
+    `*BUKTI JURNAL — SIMPIN*`,
+    `Ref: ${ref}`,
+    `Tanggal: ${tanggal}`,
+    `Keterangan: ${ket}`,
+    ...baris.map(([a, v]) => `- ${a}: ${v}`),
+    `*Total Nominal: ${rp(nominal)}*`,
+  ].join('\n');
+  bukaKwitansiModal({
+    judul: 'BUKTI TRANSAKSI JURNAL',
+    ref,
+    tanggal,
+    status: 'TERCATAT',
+    baris: [['Keterangan', ket], ...baris],
+    nominalLabel: 'Total Nilai Jurnal',
+    nominal,
+    waText,
+  });
+}
 
 // ----- Peminjam -----
 function vPeminjam() {
@@ -435,9 +759,10 @@ function vWa() {
   <div class="card overflow-x-auto"><table class="w-full"><tbody>${S.notifikasi_wa.map((n) => `<tr><td class="mono text-slate-500">${String(n.created_at).slice(0, 16).replace('T', ' ')}</td><td class="mono">${esc(n.no_hp)}</td><td>${esc(n.jenis)}</td><td>${tag(n.status)}</td><td class="text-slate-400">${esc(String(n.pesan).slice(0, 90))}</td></tr>`).join('') || '<tr><td class="text-slate-500">Belum ada.</td></tr>'}</tbody></table></div>`;
 }
 function vBuku() {
-  return `<h2 class="font-bold text-white">Buku besar (100 baris terakhir, hanya baca)</h2><div class="card overflow-x-auto"><table class="w-full"><thead><tr><th>Referensi</th><th>Akun</th><th>Keterangan</th><th class="text-right">Debit</th><th class="text-right">Kredit</th></tr></thead><tbody>
-  ${S.jurnal.map((r) => `<tr><td class="mono">${esc(r.jurnal?.referensi)}<div class="text-slate-500">${String(r.jurnal?.tanggal || '').slice(0, 16).replace('T', ' ')}</div></td><td class="mono text-amber-300">${esc(r.akun_kode)}</td><td class="text-slate-400">${esc(r.jurnal?.keterangan)}</td>
-    <td class="text-right mono">${r.debit > 0 ? rp(r.debit) : ''}</td><td class="text-right mono">${r.kredit > 0 ? rp(r.kredit) : ''}</td></tr>`).join('')}</tbody></table></div>`;
+  return `<h2 class="font-bold text-white">Buku besar (100 baris terakhir, hanya baca)</h2><div class="card overflow-x-auto"><table class="w-full"><thead><tr><th>Referensi</th><th>Akun</th><th>Keterangan</th><th class="text-right">Debit</th><th class="text-right">Kredit</th><th class="text-right">Bukti</th></tr></thead><tbody>
+  ${S.jurnal.map((r, i) => `<tr><td class="mono">${esc(r.jurnal?.referensi)}<div class="text-slate-500">${String(r.jurnal?.tanggal || '').slice(0, 16).replace('T', ' ')}</div></td><td class="mono text-amber-300">${esc(r.akun_kode)}</td><td class="text-slate-400">${esc(r.jurnal?.keterangan)}</td>
+    <td class="text-right mono">${r.debit > 0 ? rp(r.debit) : ''}</td><td class="text-right mono">${r.kredit > 0 ? rp(r.kredit) : ''}</td>
+    <td class="text-right"><button class="btn" onclick="bukaKwitansiJurnal(${i})">Kwitansi</button></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 init();
