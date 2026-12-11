@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kasir Gadai</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#16211d;--mut:#5d6b65;--line:#d9ded9;--pri:#14594a;--warn:#9a5b00;--bad:#a52a20}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header b{font-size:17px;margin-right:auto}nav{display:flex;gap:4px;padding:8px 12px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line)}
+nav button{background:none;color:var(--mut);white-space:nowrap}nav button.on{background:var(--pri);color:#fff}
+main{padding:16px;max-width:1040px;margin:auto}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}h2{font-size:15px;margin:0 0 10px}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--ink)}
+button{font:inherit;border:0;border-radius:7px;padding:9px 14px;background:var(--pri);color:#fff;cursor:pointer}button.sec{background:#e6eae6;color:var(--ink)}button.bad{background:var(--bad)}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dashed var(--line)}.kv b,td.n{font-variant-numeric:tabular-nums;text-align:right}
+.big{font-size:24px;font-weight:700}.mut{color:var(--mut);font-size:13px}.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+tr.klik{cursor:pointer}tr.klik:hover{background:#eef3ef}.tag{font-size:12px;border-radius:20px;padding:2px 8px;background:#e6eae6;white-space:nowrap}.tag.w{background:#fdeccc;color:var(--warn)}.tag.b{background:#f9dcd9;color:var(--bad)}
+#toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 14px;border-radius:8px;background:var(--ink);color:#fff;display:none;z-index:9}#toast.err{background:var(--bad)}
+#cetak{display:none}
+@media print{body>*:not(#cetak){display:none!important}body{background:#fff}#cetak{display:block;width:72mm;font:12px/1.4 monospace;color:#000}#cetak h3{text-align:center;margin:0 0 6px;font-size:13px}#cetak .kv{border:0;padding:0}@page{margin:4mm}}
+</style>
+</head>
+<body>
+<header><b>Kasir Gadai</b><span id="info"></span><button class="sec" id="keluar" hidden>Keluar</button></header>
+<nav id="nav" hidden></nav>
+<main id="app"></main>
+<div id="toast" role="status"></div>
+<div id="cetak"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+const SUPABASE_URL='https://pdqajttcffdqbdjycxfj.supabase.co';
+const SUPABASE_KEY='sb_publishable_y2WxiTTxkl3iHumnLrGiVA_f6rHNOKG';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=s=>document.querySelector(s), app=$('#app');
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+const num=s=>Number(String(s??'').replace(/\D/g,''))||0;
+const tgl=d=>d?new Date(d+'T00:00:00').toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'}):'-';
+const hariIni=()=>new Date(Date.now()+7*3600e3).toISOString().slice(0,10);
+const pct=b=>(b/100).toLocaleString('id-ID')+'%';
+const ceil100=n=>Math.ceil(n/100)*100, bps=(n,b)=>Math.floor((n*b+5000)/10000);
+let D=null, tab='taksir', pilih=null, cari='', saring='aktif', F={}, hasil=null;
+const refs={}; // kunci idempotensi: dipakai ulang bila kirim ulang setelah gagal
+const refUntuk=k=>refs[k]??=crypto.randomUUID();
+
+function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',err?7000:3500)}
+async function api(action,data={}){
+  const {data:r,error}=await sb.functions.invoke('simpin-gadai',{body:{action,...data}});
+  if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch{}throw new Error(m)}
+  return r;
+}
+let sibuk=false;
+async function jalan(fn){if(sibuk){toast('Tunggu, proses sebelumnya belum selesai');return}sibuk=true;document.body.style.cursor='wait';try{await fn()}catch(e){toast(e.message,true)}finally{sibuk=false;document.body.style.cursor=''}}
+async function muat(){D=await api('snapshot');render()}
+const sesiBuka=()=>D.sesi.find(s=>!s.ditutup_at);
+const admin=()=>D.role==='admin';
+
+function layarMasuk(){
+  $('#nav').hidden=$('#keluar').hidden=true;$('#info').textContent='';
+  app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><h2>Masuk</h2><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
+  $('#fm').onsubmit=e=>{e.preventDefault();jalan(async()=>{const {error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)throw new Error('Email atau kata sandi salah');await muat()})};
+}
+
+function render(){
+  const tabs=[['taksir','Taksir & gadai'],['kasir','Tebus & perpanjang'],['kas','Kas'],...(admin()?[['atur','Pengaturan']]:[])];
+  $('#nav').hidden=$('#keluar').hidden=false;
+  $('#nav').innerHTML=tabs.map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${n}</button>`).join('');
+  $('#info').innerHTML=`${esc(D.role)} · ${sesiBuka()?'Kas '+rp(D.kas_tunai):'Kas tutup'}`;
+  ({taksir:vTaksir,kasir:vKasir,kas:vKas,atur:vAtur})[tab]();
+}
+
+/* ---------- Taksir & gadai ---------- */
+function vTaksir(){
+  F={kategori:'HP',grade:'B',potongan:0,...F};
+  const opt=(v,t,s)=>`<option value="${esc(v)}" ${v===s?'selected':''}>${esc(t)}</option>`;
+  app.innerHTML=`${sesiBuka()?'':'<div class="card"><span class="tag w">Kas belum dibuka</span> Taksiran bisa dihitung, tetapi pencairan perlu kas terbuka di menu Kas.</div>'}
+  <div class="grid"><div class="card"><h2>1. Barang</h2>
+   <label>Kategori</label><select id="kategori">${D.kategori.filter(k=>k.aktif).map(k=>opt(k.kode,k.nama,F.kategori)).join('')}</select>
+   <label>Nama / tipe barang</label><input id="nama_barang" list="dl" value="${esc(F.nama_barang)}" placeholder="Samsung A55 8/256"><datalist id="dl">${D.harga.filter(h=>h.kategori===F.kategori).map(h=>`<option value="${esc(h.nama_barang)}">${rp(h.harga_pasar)}</option>`).join('')}</datalist>
+   <label>Harga pasar bekas (Rp)</label><input id="harga_pasar" inputmode="numeric" value="${F.harga_pasar?F.harga_pasar.toLocaleString('id-ID'):''}">
+   <label>Kondisi</label><select id="grade">${opt('A','A · mulus, fungsi normal',F.grade)}${opt('B','B · lecet pemakaian (85%)',F.grade)}${opt('C','C · lecet berat / ada minus (70%)',F.grade)}</select>
+   <label>Potongan kelengkapan/kerusakan (%)</label><input id="potongan" type="number" min="0" max="50" value="${F.potongan}">
+   <label>IMEI / nomor seri (wajib HP & laptop)</label><input id="nomor_seri" value="${esc(F.nomor_seri)}">
+   <label>Kelengkapan</label><input id="kelengkapan" value="${esc(F.kelengkapan)}" placeholder="dus, charger, nota">
+   <label>Catatan kondisi</label><textarea id="catatan" rows="2">${esc(F.catatan)}</textarea>
+   <div class="row"><button id="hitung">Hitung taksiran</button></div></div>
+  <div><div class="card"><h2>2. Taksiran</h2><div id="hasil"></div></div>
+  <div class="card"><h2>3. Nasabah</h2>
+   <label>Nasabah</label><select id="peminjam_id"><option value="">+ Nasabah baru</option>${D.nasabah.map(n=>opt(n.id,n.nama+(n.no_hp?' · '+n.no_hp:''),F.peminjam_id)).join('')}</select>
+   <div id="fn"></div></div></div></div>`;
+  const simpanF=()=>{for(const k of ['kategori','nama_barang','grade','nomor_seri','kelengkapan','catatan','peminjam_id'])F[k]=$('#'+k).value;F.harga_pasar=num($('#harga_pasar').value);F.potongan=Number($('#potongan').value)||0};
+  const isiNasabah=()=>{const n=D.nasabah.find(x=>x.id===F.peminjam_id)||F.baru||{};
+    $('#fn').innerHTML=`<label>Nama sesuai KTP</label><input id="n_nama" value="${esc(n.nama)}" ${F.peminjam_id?'readonly':''}><label>NIK (16 digit)</label><input id="n_nik" inputmode="numeric" maxlength="16" value="${esc(n.nik)}"><label>No. HP</label><input id="n_hp" inputmode="tel" value="${esc(n.no_hp)}" ${F.peminjam_id?'readonly':''}><label>Alamat</label><textarea id="n_alamat" rows="2">${esc(n.alamat)}</textarea>`;
+    $('#fn').oninput=()=>{if(!F.peminjam_id)F.baru={nama:$('#n_nama').value,nik:$('#n_nik').value,no_hp:$('#n_hp').value,alamat:$('#n_alamat').value}}};
+  const isiHasil=()=>{const h=hasil, el=$('#hasil');
+    if(!h){el.innerHTML='<p class="mut">Isi data barang lalu tekan Hitung taksiran.</p>';return}
+    el.innerHTML=`<div class="kv"><span>Nilai taksiran</span><b>${rp(h.taksiran)}</b></div><div class="kv"><span>Pinjaman maksimal (${pct(h.ltv_bps)})</span><b>${rp(h.pinjaman_maks)}</b></div>
+     <label>Pinjaman yang diambil (kelipatan 50.000)</label><input id="pokok" inputmode="numeric" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}"><div id="rinci"></div><div class="row"><button id="cairkan" ${h.pinjaman_maks<50000?'disabled':''}>Cairkan tunai & cetak bukti</button></div>`;
+    const rinci=()=>{const p=num($('#pokok').value);F.pokok=p;const adm=Math.max(ceil100(bps(p,h.admin_bps)),h.admin_min), sw=ceil100(bps(p,h.sewa_bps));
+      $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(Math.max(p-adm,0))}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`};
+    $('#pokok').oninput=rinci;rinci();
+    $('#cairkan').onclick=()=>jalan(cairkan)};
+  async function cairkan(){
+    simpanF();
+    if(!F.nama_barang.trim())throw new Error('Isi nama barang');
+    const nsb={peminjam_id:F.peminjam_id||undefined,nama:$('#n_nama').value,nik:$('#n_nik').value,no_hp:$('#n_hp').value,alamat:$('#n_alamat').value};
+    if(!confirm(`Cairkan pinjaman ${rp(F.pokok)} untuk ${nsb.nama}?`))return;
+    const r=await api('simpan_nasabah',nsb);
+    F.peminjam_id=r.data;delete F.baru;D=await api('snapshot');vTaksir();
+    const data={peminjam_id:r.data,kategori:F.kategori,nama_barang:F.nama_barang,nomor_seri:F.nomor_seri,kelengkapan:F.kelengkapan,catatan:F.catatan,harga_pasar:F.harga_pasar,grade:F.grade,potongan_bps:Math.round(F.potongan*100),pokok:F.pokok};
+    const k=JSON.stringify(data), g=await api('gadai',{...data,ref:refUntuk(k)});
+    delete refs[k];F={};hasil=null;D=await api('snapshot');
+    pilih=g.data;tab='kasir';saring='aktif';cari='';render();toast('Gadai tersimpan');cetakSBG(D.gadai.find(x=>x.id===g.data));
+  }
+  app.querySelector('.grid > .card').oninput=e=>{if(e.target.id!=='nama_barang'){hasil=null;F.pokok=undefined;isiHasil()}};
+  $('#harga_pasar').onchange=e=>{const v=num(e.target.value);e.target.value=v?v.toLocaleString('id-ID'):''};
+  $('#nama_barang').onchange=e=>{const h=D.harga.find(x=>x.kategori===$('#kategori').value&&x.nama_barang===e.target.value);if(h){$('#harga_pasar').value=h.harga_pasar.toLocaleString('id-ID');hasil=null;F.pokok=undefined;isiHasil()}};
+  $('#kategori').onchange=()=>{simpanF();hasil=null;F.pokok=undefined;vTaksir()};
+  $('#peminjam_id').onchange=e=>{F.peminjam_id=e.target.value;isiNasabah()};
+  $('#hitung').onclick=()=>jalan(async()=>{simpanF();F.pokok=undefined;hasil=(await api('taksir',{kategori:F.kategori,harga_pasar:F.harga_pasar,grade:F.grade,potongan_bps:Math.round(F.potongan*100)})).data;isiHasil()});
+  isiNasabah();isiHasil();
+}
+
+/* ---------- Tebus & perpanjang ---------- */
+function status(g){
+  if(g.status!=='AKTIF')return `<span class="tag">${esc(g.status)}</span>`;
+  if(g.tagihan.siap_lelang)return '<span class="tag b">SIAP LELANG</span>';
+  if(hariIni()>g.jatuh_tempo)return '<span class="tag w">MASA TENGGANG</span>';
+  return '<span class="tag">AKTIF</span>';
+}
+function vKasir(){
+  const g=D.gadai.find(x=>x.id===pilih);
+  app.innerHTML=`<div id="detail"></div><div class="card"><div class="grid" style="margin-bottom:8px"><input id="cari" placeholder="Cari no. bukti, nama, HP, IMEI, barang" value="${esc(cari)}">
+   <select id="saring"><option value="aktif">Masih tergadai</option><option value="tempo">Jatuh tempo ≤ 7 hari / lewat</option><option value="lelang">Siap lelang</option><option value="selesai">Selesai</option></select></div><div class="tbl" id="daftar"></div></div>`;
+  $('#saring').value=saring;
+  const daftar=()=>{const q=cari.toLowerCase(), batas=new Date(Date.now()+7*3600e3+7*864e5).toISOString().slice(0,10);
+    const l=D.gadai.filter(x=>(saring==='selesai'?x.status!=='AKTIF':x.status==='AKTIF')&&(saring!=='tempo'||x.jatuh_tempo<=batas)&&(saring!=='lelang'||x.tagihan.siap_lelang)&&[x.no_sbg,x.nasabah,x.no_hp,x.nomor_seri,x.nama_barang].join(' ').toLowerCase().includes(q));
+    $('#daftar').innerHTML=l.length?`<table><tr><th>Bukti</th><th>Nasabah</th><th>Barang</th><th>Jatuh tempo</th><th>Tebus hari ini</th></tr>${l.map(x=>`<tr class="klik" tabindex="0" data-id="${x.id}"><td>${esc(x.no_sbg)}<br>${status(x)}</td><td>${esc(x.nasabah)}<br><span class="mut">${esc(x.no_hp)}</span></td><td>${esc(x.nama_barang)}<br><span class="mut">${esc(x.nomor_seri)}</span></td><td>${tgl(x.jatuh_tempo)}</td><td class="n">${x.status==='AKTIF'?rp(x.tagihan.tebus):'-'}</td></tr>`).join('')}</table>`:'<p class="mut">Tidak ada data.</p>'};
+  $('#cari').oninput=e=>{cari=e.target.value;daftar()};
+  $('#saring').onchange=e=>{saring=e.target.value;daftar()};
+  const buka=e=>{const tr=e.target.closest('[data-id]');if(tr&&(e.type==='click'||e.key==='Enter')){pilih=tr.dataset.id;vKasir();scrollTo(0,0)}};
+  $('#daftar').onclick=buka;$('#daftar').onkeydown=buka;
+  daftar(); if(g)detail(g);
+}
+function detail(g){
+  const aktif=g.status==='AKTIF', t=g.tagihan;
+  const kv=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+  $('#detail').innerHTML=`<div class="card"><h2>${esc(g.no_sbg)} ${status(g)}</h2><div class="grid"><div>
+   ${kv('Nasabah',esc(g.nasabah))}${kv('NIK',esc(g.nik))}${kv('Barang',esc(g.nama_barang)+' · grade '+esc(g.grade))}${kv('IMEI / seri',esc(g.nomor_seri||'-'))}${kv('Kelengkapan',esc(g.kelengkapan||'-'))}${kv('Taksiran',rp(g.taksiran))}${kv('Pinjaman awal',rp(g.pokok_awal))}${kv('Tanggal gadai',tgl(g.tgl_gadai))}${kv('Jatuh tempo',tgl(g.jatuh_tempo))}
+   </div><div>${aktif?`${kv('Sisa pokok',rp(t.pokok))}${kv(`Sewa modal (${t.periode} periode)`,rp(t.sewa))}${kv('Denda',rp(t.denda))}
+   <label>Transaksi</label><select id="jenis"><option value="TEBUS">Tebus (lunas, barang diambil)</option><option value="PERPANJANG">Perpanjang (bayar sewa, boleh cicil pokok)</option></select>
+   <div id="wc" hidden><label>Cicil pokok (kelipatan 50.000, boleh 0)</label><input id="cicil" inputmode="numeric" value="0"></div>
+   <div class="kv"><span>Total bayar</span><b class="big" id="total"></b></div><label>Uang diterima</label><input id="terima" inputmode="numeric"><div class="kv"><span>Kembalian</span><b id="kembali">-</b></div>
+   <div class="row"><button id="bayar">Terima pembayaran</button></div>`:kv('Selesai',tgl(g.tgl_selesai))}</div></div>
+   <div class="row"><button class="sec" id="sbg">Cetak bukti</button><button class="sec" id="tutup">Tutup</button>
+   ${aktif&&admin()&&t.siap_lelang?'<button class="bad" id="lelang">Catat hasil lelang</button>':''}
+   ${aktif&&admin()&&g.tgl_gadai===hariIni()?'<button class="bad" id="batal">Batalkan (salah input)</button>':''}
+   ${g.kelebihan_belum_diserahkan>0?`<button id="serah">Serahkan kelebihan ${rp(g.kelebihan_belum_diserahkan)}</button>`:''}</div></div>`;
+  const aksi=async(a,data,pesan)=>{const k=a+g.id+JSON.stringify(data), r=await api(a,{...data,gadai_id:g.id,ref:refUntuk(k)});delete refs[k];await muat();toast(pesan);return r};
+  $('#sbg').onclick=()=>cetakSBG(g);
+  $('#tutup').onclick=()=>{pilih=null;vKasir()};
+  if($('#lelang'))$('#lelang').onclick=()=>jalan(async()=>{const s=prompt('Hasil penjualan bersih yang diterima di laci (Rp), setelah biaya lelang:');if(s===null||!/\d/.test(s))return;if(!confirm(`Catat lelang ${g.no_sbg} sebesar ${rp(num(s))}? Tidak bisa dibatalkan.`))return;await aksi('lelang',{hasil_bersih:num(s)},'Lelang tercatat')});
+  if($('#batal'))$('#batal').onclick=()=>jalan(async()=>{if(confirm(`Batalkan ${g.no_sbg}? Uang ${rp(g.pokok_awal-g.biaya_admin)} harus kembali ke laci.`))await aksi('batal',{},'Gadai dibatalkan')});
+  if($('#serah'))$('#serah').onclick=()=>jalan(async()=>{if(confirm('Uang kelebihan sudah diserahkan ke nasabah?'))await aksi('serahkan_kelebihan',{},'Penyerahan tercatat')});
+  if(!aktif)return;
+  const total=()=>{const j=$('#jenis').value;$('#wc').hidden=j==='TEBUS';return (j==='TEBUS'?t.pokok:num($('#cicil').value))+t.sewa+t.denda};
+  const segar=()=>{const n=total(), u=num($('#terima').value);$('#total').textContent=rp(n);$('#kembali').textContent=u>=n?rp(u-n):'-'};
+  $('#jenis').onchange=segar;$('#cicil').oninput=segar;$('#terima').oninput=segar;segar();
+  $('#bayar').onclick=()=>jalan(async()=>{const j=$('#jenis').value, n=total(), u=num($('#terima').value), c=j==='TEBUS'?0:num($('#cicil').value);
+    if(u<n)throw new Error('Uang diterima kurang');
+    if(!confirm(`${j==='TEBUS'?'Tebus':'Perpanjang'} ${g.no_sbg}, terima ${rp(n)}?`))return;
+    const r=await aksi('bayar',{jenis:j,cicil_pokok:c,total_dilihat:n},j==='TEBUS'?'Lunas. Serahkan barang ke nasabah.':'Perpanjangan tersimpan');
+    cetakStruk(D.gadai.find(x=>x.id===g.id)||g,r.data,u)});
+}
+
+/* ---------- Cetak ---------- */
+const baris=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
+function cetak(html){$('#cetak').innerHTML=html;window.print()}
+function cetakSBG(g){cetak(`<h3>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan. Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p>`)}
+function cetakStruk(g,x,u){cetak(`<h3>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}`)}
+
+/* ---------- Kas ---------- */
+function vKas(){
+  const s=sesiBuka(), masuk=D.transaksi.filter(x=>x.arus_kas>0).reduce((a,x)=>a+x.arus_kas,0), keluar=D.transaksi.filter(x=>x.arus_kas<0).reduce((a,x)=>a-x.arus_kas,0);
+  app.innerHTML=`<div class="grid"><div class="card"><h2>Laci kasir</h2><div class="big">${rp(D.kas_tunai)}</div><p class="mut">Saldo menurut sistem</p>
+   ${s?`<label>Hitungan uang fisik</label><input id="fisik" inputmode="numeric"><label>Catatan</label><input id="cat"><div class="row"><button id="tk">Tutup kas</button></div>`:'<div class="row"><button id="bk">Buka kas</button></div>'}</div>
+  ${admin()?`<div class="card"><h2>Pindah dana</h2><p class="mut">Hanya pencatatan; pindahkan uangnya sendiri. Saldo Borderpay ${rp(D.kas_borderpay)} · kas manual ${rp(D.kas_manual)}</p><label>Arah</label><select id="arah"><option value="MODAL">Tambah modal tunai ke laci</option><option value="ISI">Borderpay → laci</option><option value="SETOR">Laci → Borderpay</option><option value="ISI_MANUAL">Kas manual → laci</option><option value="SETOR_MANUAL">Laci → kas manual</option></select><label>Nominal</label><input id="nom" inputmode="numeric"><div class="row"><button id="pd">Catat</button></div></div>`:''}</div>
+  <div class="card"><h2>Transaksi hari ini</h2><p>Masuk <b>${rp(masuk)}</b> · Keluar <b>${rp(keluar)}</b></p><div class="tbl">${D.transaksi.length?`<table><tr><th>Jam</th><th>Jenis</th><th>Bukti</th><th>Arus kas</th></tr>${D.transaksi.map(x=>`<tr><td>${new Date(x.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.jenis)}</td><td>${esc(x.gadai?.no_sbg)}<br><span class="mut">${esc(x.gadai?.nama_barang)}</span></td><td class="n">${x.arus_kas<0?'−':'+'}${rp(Math.abs(x.arus_kas))}</td></tr>`).join('')}</table>`:'<p class="mut">Belum ada transaksi.</p>'}</div></div>
+  <div class="card"><h2>Riwayat tutup kas</h2><div class="tbl"><table><tr><th>Ditutup</th><th>Sistem</th><th>Fisik</th><th>Selisih</th></tr>${D.sesi.filter(x=>x.ditutup_at).map(x=>`<tr><td>${new Date(x.ditutup_at).toLocaleString('id-ID')}<br><span class="mut">${esc(x.catatan)}</span></td><td class="n">${rp(x.saldo_sistem)}</td><td class="n">${rp(x.saldo_fisik)}</td><td class="n">${rp(x.saldo_fisik-x.saldo_sistem)}</td></tr>`).join('')}</table></div></div>`;
+  if($('#bk'))$('#bk').onclick=()=>jalan(async()=>{await api('buka_kas');await muat();toast('Kas dibuka')});
+  if($('#tk'))$('#tk').onclick=()=>jalan(async()=>{if(!/\d/.test($('#fisik').value))throw new Error('Isi hitungan uang fisik');const f=num($('#fisik').value);if(!confirm(`Tutup kas dengan fisik ${rp(f)}, selisih ${rp(f-D.kas_tunai)}?`))return;await api('tutup_kas',{fisik:f,catatan:$('#cat').value});await muat();toast('Kas ditutup')});
+  if($('#pd'))$('#pd').onclick=()=>jalan(async()=>{const data={arah:$('#arah').value,nominal:num($('#nom').value)};if(!confirm(`Catat ${rp(data.nominal)}?`))return;const k='kas'+JSON.stringify(data);await api('mutasi_kas',{...data,ref:refUntuk(k)});delete refs[k];await muat();toast('Tercatat')});
+}
+
+/* ---------- Pengaturan ---------- */
+function vAtur(){
+  const f=[['ltv_bps','Pinjaman maks (% taksiran)',100],['sewa_bps','Sewa modal per periode (%)',100],['periode_hari','Panjang periode (hari)',1],['tenor_hari','Jatuh tempo (hari)',1],['tenggang_hari','Masa tenggang (hari)',1],['denda_bps','Denda (%)',100],['admin_bps','Biaya admin (%)',100],['admin_min','Admin minimum (Rp)',1]];
+  app.innerHTML=`<p class="mut">Perubahan tarif hanya berlaku untuk gadai baru.</p><div class="grid">${D.kategori.map(k=>`<div class="card" data-kat="${k.kode}"><h2>${esc(k.nama)}</h2>${f.map(([c,n,d])=>`<label>${n}</label><input type="number" step="any" min="0" data-c="${c}" data-d="${d}" value="${k[c]/d}">`).join('')}<div class="row"><button data-simpan>Simpan</button></div></div>`).join('')}</div>
+  <div class="card"><h2>Daftar harga pasar</h2><div class="grid"><select id="hk">${D.kategori.map(k=>`<option value="${k.kode}">${esc(k.nama)}</option>`).join('')}</select><input id="hn" placeholder="Nama / tipe barang"><input id="hh" inputmode="numeric" placeholder="Harga bekas (Rp)"></div><div class="row"><button id="hs">Simpan harga</button></div>
+   <div class="tbl"><table>${D.harga.map(h=>`<tr><td>${esc(h.kategori)}</td><td>${esc(h.nama_barang)}</td><td class="n">${rp(h.harga_pasar)}</td><td class="mut">${new Date(h.updated_at).toLocaleDateString('id-ID')}</td><td><button class="sec" data-hapus="${h.id}">Hapus</button></td></tr>`).join('')}</table></div></div>`;
+  app.querySelectorAll('[data-kat]').forEach(c=>c.querySelector('[data-simpan]').onclick=()=>jalan(async()=>{const d={kode:c.dataset.kat};c.querySelectorAll('[data-c]').forEach(i=>d[i.dataset.c]=Math.round(Number(i.value)*Number(i.dataset.d)));await api('simpan_kategori',d);await muat();toast('Tarif disimpan')}));
+  $('#hs').onclick=()=>jalan(async()=>{await api('simpan_harga',{kategori:$('#hk').value,nama_barang:$('#hn').value,harga_pasar:num($('#hh').value)});await muat();toast('Harga disimpan')});
+  app.querySelectorAll('[data-hapus]').forEach(b=>b.onclick=()=>jalan(async()=>{await api('hapus_harga',{id:Number(b.dataset.hapus)});await muat()}));
+}
+
+let disentuh=false; // jangan render ulang bila petugas sudah mulai mengetik
+app.addEventListener('input',()=>disentuh=true);
+$('#nav').onclick=async e=>{const t=e.target.dataset.tab;if(!t)return;tab=t;render();disentuh=false;
+  try{const baru=await api('snapshot');D=baru;if(!disentuh&&!sibuk&&tab===t)render()}catch(x){toast(x.message,true)}};
+$('#keluar').onclick=()=>jalan(async()=>{await sb.auth.signOut();D=null;F={};hasil=null;pilih=null;layarMasuk()});
+sb.auth.getSession().then(({data})=>{if(!data.session)return layarMasuk();jalan(async()=>{try{await muat()}catch(e){layarMasuk();throw e}})});
+</script>
+</body>
+</html>
