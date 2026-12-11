@@ -101,8 +101,17 @@ function saveCfg() {
   try { localStorage.setItem('simpin_cfg', JSON.stringify({ url: $('c-url').value.trim().replace(/\/$/, ''), key: $('c-key').value.trim() })); } catch {}
   closeModal(); init();
 }
+let _onOk = null;
 function modal(html) { $('modal-body').innerHTML = html; $('modal').classList.remove('hidden'); }
-function closeModal() { $('modal').classList.add('hidden'); }
+function closeModal() { _onOk = null; $('modal').classList.add('hidden'); }
+function konfirmasi(msg, fn, btnClass = 'btn-p', btnLabel = 'Ya, lanjutkan') {
+  _onOk = fn;
+  modal(`<h3 class="font-bold text-white">Konfirmasi</h3>
+    <p class="text-slate-300 text-sm">${esc(msg)}</p>
+    <div class="flex justify-end gap-2"><button class="btn" onclick="closeModal()">Batal</button>
+      <button class="btn ${btnClass}" onclick="runKonfirmasi()">${btnLabel}</button></div>`);
+}
+function runKonfirmasi() { const fn = _onOk; closeModal(); if (fn) fn(); }
 
 async function call(fn, body) {
   const { data: { session } } = await sb.auth.getSession();
@@ -152,14 +161,16 @@ function render() {
 
 function vRingkasan() {
   const p = S.pos_dana || {};
+  const kasManual = p.kas_manual ?? p.kas_manual_saldo ?? p.saldo_kas_manual ?? p.saldo_manual ?? 0;
   const card = (l, v, sub, c = 'text-white') => `<div class="card p-4"><div class="text-[11px] uppercase text-slate-400">${l}</div><div class="text-xl font-bold mono ${c}">${rp(v)}</div><div class="text-[11px] text-slate-500 mt-1">${sub}</div></div>`;
   const n = (st) => S.pinjaman.filter((x) => st.includes(x.status)).length;
   return `
   <div class="flex flex-wrap gap-2 justify-between items-center"><h2 class="font-bold text-white">Pos Dana</h2>
-    <div class="flex gap-2"><button class="btn btn-g" onclick="formModal()">Setor modal</button>
+    <div class="flex flex-wrap gap-2"><button class="btn btn-g" onclick="formModal()">Setor modal</button>
+      <button class="btn" onclick="formTransferKas()">Transfer antar-kas</button>
       <button class="btn" onclick="act('simpin-admin',{action:'job_harian'},'Job harian selesai')">Jalankan job harian</button></div></div>
   <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-    ${card('Kas tersedia pencairan', p.kas_tersedia_pencairan, 'Saldo Borderpay: ' + rp(p.kas_saldo), 'text-emerald-400')}
+    ${card('Kas tersedia pencairan', p.kas_tersedia_pencairan, 'Borderpay: ' + rp(p.kas_saldo) + ' · Manual: ' + rp(kasManual), 'text-emerald-400')}
     ${card('Piutang pokok', p.piutang_pokok, 'Modal disetor: ' + rp(p.modal_disetor))}
     ${card('Titipan simpanan wajib', p.titipan, 'Terkunci: ' + rp(p.titipan_terkunci), 'text-amber-400')}
     ${card('Kuota kasbon tersisa', S.kuota_kasbon, 'Pendapatan tercatat: ' + rp(p.pendapatan), 'text-cyan-400')}
@@ -175,6 +186,8 @@ function vRingkasan() {
 
 function formModal() {
   modal(`<h3 class="font-bold text-white">Setor modal</h3>
+    <label class="text-xs text-slate-400">Masuk ke kas</label>
+    <select id="m-akun" class="inp"><option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
     <input id="m-nom" type="number" min="100000" step="100000" class="inp mono" placeholder="Nominal (Rp)" />
     <input id="m-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
     <p class="text-xs text-slate-500">Referensi yang sama tidak akan diposting dua kali.</p>
@@ -182,8 +195,36 @@ function formModal() {
       <button class="btn btn-p" onclick="setor()">Posting</button></div>`);
 }
 async function setor() {
-  const nominal = Number($('m-nom').value); const ref = $('m-ref').value.trim();
-  closeModal(); await act('simpin-admin', { action: 'setor_modal', nominal, ref: ref || undefined }, 'Modal diposting');
+  const nominal = Number($('m-nom').value); const ref = $('m-ref').value.trim(); const akun = $('m-akun').value;
+  if (!Number.isSafeInteger(nominal) || nominal <= 0) return toast('Masukkan nominal bulat yang valid.', 'error');
+  closeModal(); await act('simpin-admin', { action: 'setor_modal', nominal, akun, ref: ref || undefined }, 'Modal diposting');
+}
+function formTransferKas() {
+  modal(`<h3 class="font-bold text-white">Transfer antar-kas</h3>
+    <label class="text-xs text-slate-400">Dari kas</label>
+    <select id="tk-dari" class="inp" onchange="$('tk-ke').value=this.value==='KAS_BORDERPAY'?'KAS_MANUAL':'KAS_BORDERPAY'">
+      <option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
+    <label class="text-xs text-slate-400">Ke kas</label>
+    <select id="tk-ke" class="inp">
+      <option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option><option value="KAS_BORDERPAY">Kas Borderpay</option></select>
+    <input id="tk-nom" type="number" min="1000" step="1000" class="inp mono" placeholder="Nominal (Rp)" />
+    <input id="tk-biaya" type="number" min="0" step="500" value="0" class="inp mono" placeholder="Biaya transfer (Rp, opsional)" />
+    <input id="tk-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
+    <p class="text-xs text-slate-500">Referensi yang sama tidak akan diposting dua kali. Biaya dicatat sebagai beban.</p>
+    <div class="flex justify-end gap-2"><button class="btn" onclick="closeModal()">Batal</button>
+      <button class="btn btn-p" onclick="kirimTransferKas()">Transfer</button></div>`);
+}
+async function kirimTransferKas() {
+  const dari = $('tk-dari').value, ke = $('tk-ke').value;
+  const nominal = Number($('tk-nom').value);
+  const biayaRaw = $('tk-biaya').value.trim();
+  const biaya = biayaRaw === '' ? 0 : Number(biayaRaw);
+  const ref = $('tk-ref').value.trim();
+  if (dari === ke) return toast('Kas asal dan tujuan harus berbeda.', 'error');
+  if (!Number.isSafeInteger(nominal) || nominal <= 0) return toast('Masukkan nominal bulat yang valid.', 'error');
+  if (!Number.isSafeInteger(biaya) || biaya < 0) return toast('Biaya transfer harus angka >= 0.', 'error');
+  closeModal();
+  await act('simpin-admin', { action: 'transfer_kas', dari, ke, nominal, biaya, ref: ref || undefined }, 'Transfer antar-kas diposting');
 }
 
 // ----- Pengajuan -----
@@ -254,10 +295,11 @@ async function kirimPengajuan(e) {
   if (!r && $('f-go')) $('f-go').disabled = false;
 }
 function setujui(id) {
-  if (!confirm('Setujui dan masukkan ke antrean pencairan? Kas dan kuota akan dicek.')) return;
-  act('simpin-admin', { action: 'setujui', pinjaman_id: id }, 'Disetujui, menunggu pencairan');
+  konfirmasi('Setujui dan masukkan ke antrean pencairan? Kas dan kuota akan dicek.', () => act('simpin-admin', { action: 'setujui', pinjaman_id: id }, 'Disetujui, menunggu pencairan'), 'btn-g', 'Setujui');
 }
-function tolak(id, a) { if (confirm(a === 'tolak' ? 'Tolak pengajuan ini?' : 'Batalkan pengajuan ini?')) act('simpin-admin', { action: a, pinjaman_id: id }, 'Status diperbarui'); }
+function tolak(id, a) {
+  konfirmasi(a === 'tolak' ? 'Tolak pengajuan ini?' : 'Batalkan pinjaman ini?', () => act('simpin-admin', { action: a, pinjaman_id: id }, 'Status diperbarui'), 'btn-r', a === 'tolak' ? 'Tolak' : 'Batalkan');
+}
 
 // ----- Pinjaman -----
 function vPinjaman() {
@@ -268,14 +310,16 @@ function vPinjaman() {
     const angs = S.angsuran_belum_lunas.filter((a) => a.pinjaman_id === l.id);
     const poPinj = po.find((x) => x.jenis === 'PENCAIRAN_PINJAMAN' && !['GAGAL', 'DIBATALKAN'].includes(x.status));
     const poSimp = po.find((x) => x.jenis === 'PENCAIRAN_SIMPANAN' && !['GAGAL', 'DIBATALKAN'].includes(x.status));
-    const pilihRek = `<select id="rk-${l.id}" class="inp" style="width:auto;display:inline-block">${rek(l.peminjam_id).map((r) => `<option value="${r.id}">${esc(r.bank_code)} ${esc(r.account_number)} a.n. ${esc(r.account_name)}</option>`).join('') || '<option value="">Belum ada rekening</option>'}</select>`;
+    const pilihSumber = `<select id="sb-${l.id}" class="inp" style="width:auto;display:inline-block"><option value="BORDERPAY">Borderpay</option><option value="MANUAL">Kas Manual (Tunai/Bank)</option></select>`;
+    const pilihRek = `<select id="rk-${l.id}" class="inp" style="width:auto;display:inline-block">${rek(l.peminjam_id).map((r) => `<option value="${r.id}">${esc(r.bank_code)} ${esc(r.account_number)} a.n. ${esc(r.account_name)}</option>`).join('') || '<option value="">Belum ada rekening (tunai)</option>'}</select>`;
     return `<div class="card p-4 space-y-3">
       <div class="flex flex-wrap justify-between gap-2"><div><b class="text-white">${esc(l.peminjam?.nama)}</b> ${tag(l.status)}
-        <div class="text-xs text-slate-400 mt-1">${l.produk_kode} · ${l.tenor} bln · pokok <span class="mono text-white">${rp(l.pokok)}</span> · cair bersih <span class="mono text-emerald-400">${rp(l.pencairan_bersih)}</span>${l.titipan_status ? ' · simpanan ' + tag(l.titipan_status) : ''}</div></div></div>
-      ${l.status === 'MENUNGGU_PENCAIRAN' ? `<div class="text-xs space-y-2"><div class="text-slate-400">Pencairan ke rekening anggota (maker-checker: pengaju dan penyetuju harus admin berbeda).</div>
-        ${poPinj ? payoutRow(poPinj) : `<div class="flex gap-2 flex-wrap items-center">${pilihRek}<button class="btn btn-p" onclick="ajukanPayout('${l.id}','PINJAMAN')">Ajukan payout</button></div>`}</div>` : ''}
+        <div class="text-xs text-slate-400 mt-1">${l.produk_kode} · ${l.tenor} bln · pokok <span class="mono text-white">${rp(l.pokok)}</span> · cair bersih <span class="mono text-emerald-400">${rp(l.pencairan_bersih)}</span>${l.titipan_status ? ' · simpanan ' + tag(l.titipan_status) : ''}</div></div>
+        ${l.status === 'MENUNGGU_PENCAIRAN' && (!poPinj || ['DIAJUKAN', 'DISETUJUI'].includes(poPinj.status)) ? `<button class="btn btn-r self-start" onclick="tolak('${l.id}','batalkan')">Batalkan pinjaman</button>` : ''}</div>
+      ${l.status === 'MENUNGGU_PENCAIRAN' ? `<div class="text-xs space-y-2"><div class="text-slate-400">Pencairan ke rekening/tunai anggota (maker-checker: pengaju dan penyetuju harus admin berbeda).</div>
+        ${poPinj ? payoutRow(poPinj) : `<div class="flex gap-2 flex-wrap items-center">${pilihSumber}${pilihRek}<button class="btn btn-p" onclick="ajukanPayout('${l.id}','PINJAMAN')">Ajukan payout</button></div>`}</div>` : ''}
       ${l.status === 'LUNAS' && l.titipan_status === 'DAPAT_DICAIRKAN' ? `<div class="text-xs space-y-2"><div class="text-slate-400">Simpanan wajib dapat dicairkan (dipotong biaya transfer).</div>
-        ${poSimp ? payoutRow(poSimp) : `<div class="flex gap-2 flex-wrap items-center">${pilihRek}<button class="btn btn-p" onclick="ajukanPayout('${l.id}','SIMPANAN')">Ajukan payout simpanan</button></div>`}</div>` : ''}
+        ${poSimp ? payoutRow(poSimp) : `<div class="flex gap-2 flex-wrap items-center">${pilihSumber}${pilihRek}<button class="btn btn-p" onclick="ajukanPayout('${l.id}','SIMPANAN')">Ajukan payout simpanan</button></div>`}</div>` : ''}
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
@@ -286,17 +330,53 @@ function vPinjaman() {
 }
 function payoutRow(po) {
   const sendiri = po.diajukan_oleh === S.admin_id;
+  const sumber = po.sumber || '';
+  const isManual = sumber === 'MANUAL' || po.status === 'MANUAL';
+  const bukti = po.bukti || po.bukti_ref || po.referensi_manual || '';
   return `<div class="flex flex-wrap items-center gap-2 p-2 rounded bg-[#0b0e14] border border-slate-800">
-    <span class="mono">${rp(po.nominal_transfer)}</span> ${tag(po.status)}
-    ${po.status === 'DIAJUKAN' ? (sendiri ? '<span class="text-amber-300">menunggu persetujuan admin lain</span>' : `<button class="btn btn-g" onclick="setujuiPayout('${po.id}')">Setujui &amp; kirim</button>`) : ''}
-    ${['DISETUJUI', 'DIPROSES'].includes(po.status) ? `<button class="btn" onclick="act('simpin-payout',{action:'kirim_ulang',payout_id:'${po.id}'},'Dikirim ulang')">Kirim ulang</button><span class="text-slate-500">status dicek otomatis tiap menit</span>` : ''}
+    <span class="mono">${rp(po.nominal_transfer)}</span> ${sumber ? tag(sumber) : ''} ${tag(po.status)}
+    ${bukti ? `<span class="text-xs text-slate-400 mono">Bukti: ${esc(bukti)}</span>` : ''}
+    ${po.status === 'DIAJUKAN' ? (sendiri ? '<span class="text-amber-300">menunggu persetujuan admin lain</span>' : `<button class="btn btn-g" onclick="setujuiPayout('${po.id}',${isManual})">${isManual ? 'Setujui payout manual' : 'Setujui &amp; kirim'}</button>`) : ''}
+    ${['DISETUJUI', 'DIPROSES', 'MANUAL'].includes(po.status) ? (isManual
+      ? `<button class="btn btn-p" onclick="formKonfirmasiManual('${po.id}')">Konfirmasi dengan bukti</button>`
+      : `<button class="btn" onclick="act('simpin-payout',{action:'kirim_ulang',payout_id:'${po.id}'},'Dikirim ulang')">Kirim ulang</button><span class="text-slate-500">status dicek otomatis tiap menit</span>`) : ''}
+    ${isManual && ['DIAJUKAN', 'DISETUJUI', 'MANUAL'].includes(po.status) ? `<button class="btn btn-r" onclick="batalkanManual('${po.id}')">Batalkan</button>` : ''}
     ${po.fail_reason ? `<span class="text-red-300">${esc(po.fail_reason)}</span>` : ''}</div>`;
 }
 function ajukanPayout(pid, jenis) {
-  const rk = $('rk-' + pid)?.value; if (!rk) return toast('Pilih rekening tujuan dulu (tab Peminjam).', 'error');
-  act('simpin-payout', { action: 'ajukan', jenis, pinjaman_id: pid, rekening_id: rk }, 'Payout diajukan, minta admin lain menyetujui');
+  const sumber = $('sb-' + pid)?.value || 'BORDERPAY';
+  const rk = $('rk-' + pid)?.value || '';
+  if (sumber === 'BORDERPAY' && !rk) return toast('Pilih rekening tujuan dulu (tab Peminjam).', 'error');
+  act('simpin-payout', { action: 'ajukan', jenis, pinjaman_id: pid, rekening_id: rk || undefined, sumber }, 'Payout diajukan, minta admin lain menyetujui');
 }
-function setujuiPayout(id) { if (confirm('Setujui dan kirim dana ke rekening anggota? Tindakan ini mengirim uang sungguhan.')) act('simpin-payout', { action: 'setujui', payout_id: id }, 'Payout dikirim ke Borderpay'); }
+function setujuiPayout(id, isManual) {
+  const msg = isManual
+    ? 'Setujui pencairan lewat Kas Manual? Setelah disetujui, admin perlu konfirmasi dengan bukti penyerahan/transfer.'
+    : 'Setujui dan kirim dana ke rekening anggota? Tindakan ini mengirim uang sungguhan.';
+  konfirmasi(msg, () => act('simpin-payout', { action: 'setujui', payout_id: id }, isManual ? 'Payout manual disetujui, serahkan/transfer uang lalu konfirmasi dengan bukti' : 'Payout dikirim ke Borderpay'), 'btn-g', isManual ? 'Setujui payout' : 'Setujui & kirim');
+}
+function formKonfirmasiManual(id) {
+  modal(`<h3 class="font-bold text-white">Konfirmasi pencairan manual</h3>
+    <label class="text-xs text-slate-400">Bukti transfer / kwitansi</label>
+    <input id="km-bukti" class="inp mono" placeholder="Nomor resi transfer / bukti kwitansi" />
+    <label class="text-xs text-slate-400">Biaya transfer aktual (Rp)</label>
+    <input id="km-biaya" type="number" min="0" step="500" value="0" class="inp mono" placeholder="0 (bila tunai/bebas biaya)" />
+    <p class="text-xs text-slate-500">Pencairan dibukukan setelah uang benar-benar keluar dari Kas Manual.</p>
+    <div class="flex justify-end gap-2"><button class="btn" onclick="closeModal()">Batal</button>
+      <button class="btn btn-p" onclick="kirimKonfirmasiManual('${id}')">Konfirmasi selesai</button></div>`);
+}
+async function kirimKonfirmasiManual(id) {
+  const bukti = $('km-bukti').value.trim();
+  const biayaRaw = $('km-biaya').value.trim();
+  const biaya = biayaRaw === '' ? 0 : Number(biayaRaw);
+  if (!bukti) return toast('Isi referensi/bukti terlebih dahulu.', 'error');
+  if (!Number.isSafeInteger(biaya) || biaya < 0) return toast('Biaya aktual harus angka >= 0.', 'error');
+  closeModal();
+  await act('simpin-payout', { action: 'konfirmasi_manual', payout_id: id, bukti, biaya }, 'Pencairan manual dikonfirmasi');
+}
+function batalkanManual(id) {
+  konfirmasi('Batalkan pengajuan payout manual ini?', () => act('simpin-payout', { action: 'batalkan_manual', payout_id: id }, 'Payout manual dibatalkan'), 'btn-r', 'Batalkan');
+}
 async function linkBayar(id) {
   const r = await act('simpin-admin', { action: 'buat_link', angsuran_id: id }, null);
   if (r?.pay_url) modal(`<h3 class="font-bold text-white">Link bayar</h3><input class="inp mono" readonly value="${esc(r.pay_url)}" onclick="this.select()" />
