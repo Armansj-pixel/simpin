@@ -135,8 +135,17 @@ function potonganOpsi(kat){
     ['cam','Kamera / sensor / biometrik minus',10],
   ];
 }
+function riwayatNasabah(id){
+  const n=D.nasabah.find(x=>x.id===id);
+  if(!n)return {eligible:false,tebus:0,aktif:0,lelang:0,total:0};
+  const list=D.gadai.filter(x=>(x.peminjam_id&&x.peminjam_id===n.id)||(n.nik&&x.nik&&x.nik===n.nik)||(n.no_hp&&x.no_hp&&x.no_hp===n.no_hp)||(n.nama&&x.nasabah===n.nama));
+  const tebus=list.filter(x=>x.status==='TEBUS'||x.status==='LUNAS').length;
+  const lelang=list.filter(x=>x.status==='LELANG'||Boolean(x.tagihan?.siap_lelang)).length;
+  const aktif=list.filter(x=>x.status==='AKTIF'&&!x.tagihan?.siap_lelang).length;
+  return {eligible:tebus>=2&&lelang===0,tebus,aktif,lelang,total:list.length};
+}
 function vTaksir(){
-  F={kategori:'HP',grade:'B',potongan:0,minus:{},pot_extra:0,...F};
+  F={kategori:'HP',grade:'B',potongan:0,minus:{},pot_extra:0,bonusLoyal:0,...F};
   const opt=(v,t,s)=>`<option value="${esc(v)}" ${v===s?'selected':''}>${esc(t)}</option>`;
   const opsi=potonganOpsi(F.kategori);
   const hitungPot=()=>{
@@ -145,32 +154,42 @@ function vTaksir(){
     return F.potongan;
   };
   hitungPot();
+  const katBelum=(D.kategori||[]).filter(k=>k.aktif&&(k.periode_hari!==30||k.tenor_hari!==30||k.tenggang_hari!==14||k.sewa_bps!==1000||k.denda_bps!==500||k.admin_min<10000||k.admin_bps<200||k.admin_bps>300));
   app.innerHTML=`${sesiBuka()?'':'<div class="card"><span class="tag w">Kas belum dibuka</span> Taksiran bisa dihitung, tetapi pencairan perlu buka kas di menu <b>Kas &amp; Sinkron SIMPIN</b>.</div>'}
-  <div class="grid"><div class="card"><div style="display:flex;justify-content:space-between;align-items:center"><h2>1. Barang</h2><button class="sec" id="resetF" style="padding:5px 10px;font-size:12px">Reset</button></div>
-   <label>Kategori</label><select id="kategori">${D.kategori.filter(k=>k.aktif).map(k=>opt(k.kode,k.nama,F.kategori)).join('')}</select>
-   <label>Nama / tipe barang</label><input id="nama_barang" list="dl" value="${esc(F.nama_barang)}" placeholder="Samsung A55 8/256"><datalist id="dl">${D.harga.filter(h=>h.kategori===F.kategori).map(h=>`<option value="${esc(h.nama_barang)}">${rp(h.harga_pasar)}</option>`).join('')}</datalist>
-   <div class="links"><span>Cek harga pasar:</span>
-     <a id="cek-gg" target="_blank" rel="noopener noreferrer" href="#">Google</a>
-     <a id="cek-tp" target="_blank" rel="noopener noreferrer" href="#">Tokopedia</a>
-     <a id="cek-olx" target="_blank" rel="noopener noreferrer" href="#">OLX</a>
-     ${admin()?'<button type="button" class="sec" id="simpan-ref" style="padding:3px 8px;font-size:12px">+ Simpan harga</button>':''}
+  ${katBelum.length?`<div class="card" style="border-color:var(--warn);background:#fffdf7"><span class="tag w">Tarif belum standar 30 hari</span> Kategori (${esc(katBelum.map(k=>k.nama).join(', '))}) belum memakai tarif 30 hari · tenggang 14 hari · sewa 10% · denda 5% · admin 2–3% min Rp10.000. ${admin()?'<button type="button" class="sec" id="go-atur" style="margin-left:8px;padding:4px 10px;font-size:12px">Atur di Pengaturan</button>':'Minta admin memperbarui di menu Pengaturan.'}</div>`:''}
+  <div class="grid">
+   <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center"><h2>1. Data Nasabah</h2><button class="sec" id="resetF" style="padding:5px 10px;font-size:12px">Reset semua</button></div>
+    <label>Nasabah</label><select id="peminjam_id"><option value="">+ Nasabah baru</option>${D.nasabah.map(n=>opt(n.id,n.nama+(n.no_hp?' · '+n.no_hp:''),F.peminjam_id)).join('')}</select>
+    <div id="nasabah-status"></div>
+    <div id="fn"></div>
    </div>
-   <label>Harga pasar bekas (Rp)</label><input id="harga_pasar" inputmode="numeric" value="${F.harga_pasar?F.harga_pasar.toLocaleString('id-ID'):''}">
-   <label>Kondisi fisik utama</label><select id="grade">${opt('A','A · mulus, fungsi normal',F.grade)}${opt('B','B · lecet pemakaian (85%)',F.grade)}${opt('C','C · lecet berat / ada minus (70%)',F.grade)}</select>
-   <label>Checklist minus kelengkapan &amp; kerusakan (otomatis hitung %)</label>
-   <div class="chk-grid" id="chk-list">${opsi.map(([id,lbl,p])=>`<label class="chk ${F.minus[id]?'on':''}"><span><input type="checkbox" data-minus="${id}" ${F.minus[id]?'checked':''}>${esc(lbl)}</span><b class="mut">-${p}%</b></label>`).join('')}</div>
-   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px">
-     <span>Total potongan otomatis: <b id="pot-tot">${F.potongan}%</b> <span class="mut">(maks 50%)</span></span>
-     <span style="display:flex;align-items:center;gap:4px"><span class="mut">Tambahan (%):</span><input id="pot_extra" type="number" min="0" max="50" value="${F.pot_extra}" style="width:66px;padding:4px 6px"></span>
+   <div class="card" id="card-barang">
+    <h2>2. Data Barang</h2>
+    <label>Kategori</label><select id="kategori">${D.kategori.filter(k=>k.aktif).map(k=>opt(k.kode,k.nama,F.kategori)).join('')}</select>
+    <label>Nama / tipe barang</label><input id="nama_barang" list="dl" value="${esc(F.nama_barang)}" placeholder="Samsung A55 8/256"><datalist id="dl">${D.harga.filter(h=>h.kategori===F.kategori).map(h=>`<option value="${esc(h.nama_barang)}">${rp(h.harga_pasar)}</option>`).join('')}</datalist>
+    <div class="links"><span>Cek harga pasar:</span>
+      <a id="cek-gg" target="_blank" rel="noopener noreferrer" href="#">Google</a>
+      <a id="cek-tp" target="_blank" rel="noopener noreferrer" href="#">Tokopedia</a>
+      <a id="cek-olx" target="_blank" rel="noopener noreferrer" href="#">OLX</a>
+      ${admin()?'<button type="button" class="sec" id="simpan-ref" style="padding:3px 8px;font-size:12px">+ Simpan harga</button>':''}
+    </div>
+    <label>Harga pasar bekas (Rp)</label><input id="harga_pasar" inputmode="numeric" value="${F.harga_pasar?F.harga_pasar.toLocaleString('id-ID'):''}">
+    <label>Kondisi fisik utama</label><select id="grade">${opt('A','A · mulus, fungsi normal',F.grade)}${opt('B','B · lecet pemakaian (85%)',F.grade)}${opt('C','C · lecet berat / ada minus (70%)',F.grade)}</select>
+    <label>Checklist minus kelengkapan &amp; kerusakan (otomatis hitung %)</label>
+    <div class="chk-grid" id="chk-list">${opsi.map(([id,lbl,p])=>`<label class="chk ${F.minus[id]?'on':''}"><span><input type="checkbox" data-minus="${id}" ${F.minus[id]?'checked':''}>${esc(lbl)}</span><b class="mut">-${p}%</b></label>`).join('')}</div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px">
+      <span>Total potongan otomatis: <b id="pot-tot">${F.potongan}%</b> <span class="mut">(maks 50%)</span></span>
+      <span style="display:flex;align-items:center;gap:4px"><span class="mut">Tambahan (%):</span><input id="pot_extra" type="number" min="0" max="50" value="${F.pot_extra}" style="width:66px;padding:4px 6px"></span>
+    </div>
+    <label>IMEI / nomor seri (wajib HP &amp; laptop)</label><input id="nomor_seri" value="${esc(F.nomor_seri)}">
+    <label>Kelengkapan yang dibawa</label><input id="kelengkapan" value="${esc(F.kelengkapan)}" placeholder="dus, charger, nota">
+    <label>Catatan kondisi</label><textarea id="catatan" rows="2">${esc(F.catatan)}</textarea>
+    <div class="row"><button id="hitung">Hitung taksiran</button></div>
    </div>
-   <label>IMEI / nomor seri (wajib HP &amp; laptop)</label><input id="nomor_seri" value="${esc(F.nomor_seri)}">
-   <label>Kelengkapan yang dibawa</label><input id="kelengkapan" value="${esc(F.kelengkapan)}" placeholder="dus, charger, nota">
-   <label>Catatan kondisi</label><textarea id="catatan" rows="2">${esc(F.catatan)}</textarea>
-   <div class="row"><button id="hitung">Hitung taksiran</button></div></div>
-  <div><div class="card"><h2>2. Taksiran</h2><div id="hasil"></div></div>
-  <div class="card"><h2>3. Nasabah</h2>
-   <label>Nasabah</label><select id="peminjam_id"><option value="">+ Nasabah baru</option>${D.nasabah.map(n=>opt(n.id,n.nama+(n.no_hp?' · '+n.no_hp:''),F.peminjam_id)).join('')}</select>
-   <div id="fn"></div></div></div></div>`;
+  </div>
+  <div class="card"><h2>3. Taksiran &amp; Pencairan</h2><div id="hasil"></div></div>`;
+  if($('#go-atur'))$('#go-atur').onclick=()=>{tab='atur';render()};
   const syncLinks=()=>{
     const q=encodeURIComponent(($('#nama_barang').value||F.kategori||'').trim());
     $('#cek-gg').href=`https://www.google.com/search?q=${encodeURIComponent('harga bekas '+($('#nama_barang').value||F.kategori||''))}`;
@@ -180,38 +199,60 @@ function vTaksir(){
   syncLinks();
   const simpanF=()=>{for(const k of ['kategori','nama_barang','grade','nomor_seri','kelengkapan','catatan','peminjam_id'])F[k]=$('#'+k).value;F.harga_pasar=num($('#harga_pasar').value);F.pot_extra=Number($('#pot_extra').value)||0;hitungPot()};
   const isiNasabah=()=>{const n=D.nasabah.find(x=>x.id===F.peminjam_id)||F.baru||{};
+    const r=riwayatNasabah(F.peminjam_id);
+    $('#nasabah-status').innerHTML=!F.peminjam_id?'<div class="mut" style="margin-top:6px">Nasabah baru · Belum ada riwayat gadai &amp; benefit loyalitas.</div>'
+      :r.eligible?`<div style="margin-top:8px;padding:8px 10px;border-radius:7px;background:#eaf4ef;border:1px solid #b8d8c8;font-size:13px"><b style="color:var(--pri)">Nasabah Rajin · Bebas Lelang</b><div>Riwayat: ${r.tebus}x tebus, 0x lelang. Berhak mendapat <b>tambahan limit acak s.d. Rp1.000.000</b> saat hitung taksiran.</div></div>`
+      :r.lelang>0?`<div style="margin-top:8px;padding:8px 10px;border-radius:7px;background:#fdf0ee;border:1px solid #ebc2bd;font-size:13px"><b style="color:var(--bad)">Tidak memenuhi benefit nasabah rajin</b><div>Riwayat: ${r.tebus}x tebus, ${r.lelang}x pernah/siap lelang.</div></div>`
+      :`<div style="margin-top:8px;padding:8px 10px;border-radius:7px;background:#f8faf8;border:1px solid var(--line);font-size:13px"><b>Riwayat nasabah:</b> ${r.tebus}x tebus, ${r.aktif} aktif, 0x lelang. <span class="mut">(Benefit tambahan s.d. Rp1.000.000 aktif mulai 2x tebus tanpa lelang)</span></div>`;
     $('#fn').innerHTML=`<label>Nama sesuai KTP</label><input id="n_nama" value="${esc(n.nama)}" ${F.peminjam_id?'readonly':''}><label>NIK (16 digit)</label><input id="n_nik" inputmode="numeric" maxlength="16" value="${esc(n.nik)}"><label>No. HP (WhatsApp)</label><input id="n_hp" inputmode="tel" value="${esc(n.no_hp)}" ${F.peminjam_id?'readonly':''}><label>Alamat</label><textarea id="n_alamat" rows="2">${esc(n.alamat)}</textarea>`;
     $('#fn').oninput=()=>{if(!F.peminjam_id)F.baru={nama:$('#n_nama').value,nik:$('#n_nik').value,no_hp:$('#n_hp').value,alamat:$('#n_alamat').value}}};
   const isiHasil=()=>{const h=hasil, el=$('#hasil');
-    if(!h){el.innerHTML='<p class="mut">Isi data barang lalu tekan Hitung taksiran.</p>';return}
-    el.innerHTML=`<div class="kv"><span>Nilai taksiran</span><b>${rp(h.taksiran)}</b></div><div class="kv"><span>Pinjaman maksimal (${pct(h.ltv_bps)})</span><b>${rp(h.pinjaman_maks)}</b></div>
-     <label>Pinjaman yang diambil (kelipatan 50.000)</label><input id="pokok" inputmode="numeric" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}"><div id="rinci"></div><div id="cair-warn" style="margin-top:8px"></div><div class="row"><button id="cairkan" ${h.pinjaman_maks<50000?'disabled':''}>Cairkan tunai &amp; buat bukti</button></div>`;
+    if(!h){el.innerHTML='<p class="mut">Lengkapi data nasabah (langkah 1) dan data barang (langkah 2), lalu tekan <b>Hitung taksiran</b>.</p>';return}
+    const bonus=Number(F.bonusLoyal||0), maksTotal=h.pinjaman_maks+bonus;
+    el.innerHTML=`<div class="grid"><div>
+      <div class="kv"><span>Nilai taksiran</span><b>${rp(h.taksiran)}</b></div>
+      <div class="kv"><span>Pinjaman maksimal standar (${pct(h.ltv_bps)})</span><b>${rp(h.pinjaman_maks)}</b></div>
+      ${bonus>0?`<div class="kv"><span>Benefit nasabah rajin (acak sistem, maks Rp1 jt)</span><b style="color:var(--pri)">+${rp(bonus)}</b></div>
+      <div class="kv"><span>Total pinjaman maksimal</span><b>${rp(maksTotal)}</b></div>`:''}
+      <label>Pinjaman yang diambil (kelipatan 50.000)</label>
+      <div class="row" style="margin-top:0">
+        <input id="pokok" inputmode="numeric" style="flex:1" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}">
+        ${bonus>0?`<button type="button" class="sec" id="pakai-bonus">Maks + benefit (${rp(maksTotal)})</button>`:''}
+      </div>
+     </div><div>
+      <div id="rinci"></div><div id="cair-warn" style="margin-top:8px"></div>
+      <div class="row"><button id="cairkan" ${maksTotal<50000?'disabled':''}>Setujui &amp; cairkan tunai</button></div>
+     </div></div>`;
     const rinci=()=>{
       const p=num($('#pokok').value);F.pokok=p;
       const adm=Math.max(ceil100(bps(p,h.admin_bps)),h.admin_min), sw=ceil100(bps(p,h.sewa_bps)), terima=Math.max(p-adm,0);
-      $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(terima)}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`;
+      $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin (${pct(h.admin_bps)}, min ${rp(h.admin_min)})</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(terima)}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`;
       const warn=[];
-      if(!sesiBuka())warn.push('Kasir belum dibuka di menu Kas.');
-      if(p<50000||p%50000!==0)warn.push('Pinjaman harus kelipatan Rp50.000 (min Rp50.000).');
-      if(p>h.pinjaman_maks)warn.push(`Pinjaman melebihi batas maksimal ${rp(h.pinjaman_maks)}.`);
-      if(sesiBuka()&&terima>D.kas_tunai)warn.push(`Saldo laci (${rp(D.kas_tunai)}) kurang dari dana diterima (${rp(terima)}). Isi laci dari Kas Manual/Borderpay di menu Kas.`);
-      $('#cair-warn').innerHTML=warn.map(w=>`<div class="bad-txt">• ${esc(w)}</div>`).join('');
+      if(!sesiBuka())warn.push(['bad','Kasir belum dibuka di menu Kas.']);
+      if(p<50000||p%50000!==0)warn.push(['bad','Pinjaman harus kelipatan Rp50.000 (min Rp50.000).']);
+      if(p>maksTotal)warn.push(['bad',`Pinjaman melebihi batas maksimal ${rp(maksTotal)}.`]);
+      else if(p>h.pinjaman_maks&&bonus>0)warn.push(['warn',`Menggunakan tambahan limit benefit nasabah rajin sebesar ${rp(p-h.pinjaman_maks)} (dari bonus ${rp(bonus)}).`]);
+      if(sesiBuka()&&terima>D.kas_tunai)warn.push(['bad',`Saldo laci (${rp(D.kas_tunai)}) kurang dari dana diterima (${rp(terima)}). Isi laci dari Kas Manual/Borderpay di menu Kas.`]);
+      $('#cair-warn').innerHTML=warn.map(([k,w])=>`<div class="${k}-txt">• ${esc(w)}</div>`).join('');
     };
+    if($('#pakai-bonus'))$('#pakai-bonus').onclick=()=>{$('#pokok').value=maksTotal.toLocaleString('id-ID');rinci()};
     $('#pokok').oninput=e=>{fmtInput(e.target);rinci()};rinci();
     $('#cairkan').onclick=()=>jalan(cairkan)};
   async function cairkan(){
     simpanF();
+    const maksTotal=(hasil?.pinjaman_maks||0)+Number(F.bonusLoyal||0);
     if(!sesiBuka())throw new Error('Buka kas terlebih dahulu di menu Kas');
     if(!F.nama_barang.trim())throw new Error('Isi nama barang');
     if(['HP','LAPTOP'].includes(F.kategori)&&!F.nomor_seri.trim())throw new Error('IMEI / nomor seri wajib diisi untuk HP & laptop');
     if(!F.pokok||F.pokok<50000||F.pokok%50000!==0)throw new Error('Pinjaman harus kelipatan Rp50.000');
-    if(hasil&&F.pokok>hasil.pinjaman_maks)throw new Error('Pinjaman melebihi batas maksimal');
+    if(hasil&&F.pokok>maksTotal)throw new Error('Pinjaman melebihi batas maksimal');
     const nsb={peminjam_id:F.peminjam_id||undefined,nama:$('#n_nama').value.trim(),nik:$('#n_nik').value.trim(),no_hp:$('#n_hp').value.trim(),alamat:$('#n_alamat').value.trim()};
     if(!nsb.nama)throw new Error('Isi nama nasabah');
     if(nsb.nik&&nsb.nik.length!==16)throw new Error('NIK harus 16 digit');
     if(!await tanya(`Cairkan pinjaman ${rp(F.pokok)} untuk ${nsb.nama}?`))return;
     const minusLbl=opsi.filter(([id])=>F.minus[id]).map(([,l,p])=>`${l} (-${p}%)`);
-    const catFinal=[F.catatan.trim(),minusLbl.length?'Minus: '+minusLbl.join(', '):''].filter(Boolean).join(' | ');
+    const bonusLbl=F.bonusLoyal>0&&hasil&&F.pokok>hasil.pinjaman_maks?`Benefit nasabah rajin: +${rp(F.pokok-hasil.pinjaman_maks)} (limit acak ${rp(F.bonusLoyal)})`:'';
+    const catFinal=[F.catatan.trim(),minusLbl.length?'Minus: '+minusLbl.join(', '):'',bonusLbl].filter(Boolean).join(' | ');
     const r=await api('simpan_nasabah',nsb);
     F.peminjam_id=r.data;delete F.baru;D=await api('snapshot');vTaksir();
     const data={peminjam_id:r.data,kategori:F.kategori,nama_barang:F.nama_barang,nomor_seri:F.nomor_seri,kelengkapan:F.kelengkapan,catatan:catFinal,harga_pasar:F.harga_pasar,grade:F.grade,potongan_bps:Math.round(F.potongan*100),pokok:F.pokok};
@@ -235,7 +276,7 @@ function vTaksir(){
     await api('simpan_harga',{kategori:F.kategori,nama_barang:F.nama_barang.trim(),harga_pasar:F.harga_pasar});
     await muat();toast('Tersimpan ke daftar harga pasar');
   });
-  app.querySelector('.grid > .card').oninput=e=>{
+  $('#card-barang').oninput=e=>{
     if(e.target.id==='harga_pasar')fmtInput(e.target);
     if(e.target.id==='nama_barang')syncLinks();
     if(e.target.id==='pot_extra'){F.pot_extra=Number(e.target.value)||0;$('#pot-tot').textContent=hitungPot()+'%'}
@@ -243,8 +284,15 @@ function vTaksir(){
   };
   $('#nama_barang').onchange=e=>{syncLinks();const h=D.harga.find(x=>x.kategori===$('#kategori').value&&x.nama_barang===e.target.value);if(h){$('#harga_pasar').value=h.harga_pasar.toLocaleString('id-ID');hasil=null;F.pokok=undefined;isiHasil()}};
   $('#kategori').onchange=()=>{simpanF();F.minus={};F.pot_extra=0;hasil=null;F.pokok=undefined;vTaksir()};
-  $('#peminjam_id').onchange=e=>{F.peminjam_id=e.target.value;isiNasabah()};
-  $('#hitung').onclick=()=>jalan(async()=>{simpanF();if(!F.harga_pasar)throw new Error('Isi harga pasar bekas');F.pokok=undefined;hasil=(await api('taksir',{kategori:F.kategori,harga_pasar:F.harga_pasar,grade:F.grade,potongan_bps:Math.round(F.potongan*100)})).data;isiHasil()});
+  $('#peminjam_id').onchange=e=>{F.peminjam_id=e.target.value;F.bonusLoyal=0;hasil=null;F.pokok=undefined;isiNasabah();isiHasil()};
+  $('#hitung').onclick=()=>jalan(async()=>{
+    simpanF();if(!F.harga_pasar)throw new Error('Isi harga pasar bekas');
+    F.pokok=undefined;
+    hasil=(await api('taksir',{kategori:F.kategori,harga_pasar:F.harga_pasar,grade:F.grade,potongan_bps:Math.round(F.potongan*100)})).data;
+    const r=riwayatNasabah(F.peminjam_id);
+    F.bonusLoyal=(r.eligible&&hasil.taksiran>0)?(Math.floor(Math.random()*20)+1)*50000:0;
+    isiHasil();
+  });
   isiNasabah();isiHasil();
 }
 
@@ -478,9 +526,25 @@ function vKas(){
 /* ---------- Pengaturan ---------- */
 function vAtur(){
   const f=[['ltv_bps','Pinjaman maks (% taksiran)',100],['sewa_bps','Sewa modal per periode (%)',100],['periode_hari','Panjang periode (hari)',1],['tenor_hari','Jatuh tempo (hari)',1],['tenggang_hari','Masa tenggang (hari)',1],['denda_bps','Denda (%)',100],['admin_bps','Biaya admin (%)',100],['admin_min','Admin minimum (Rp)',1]];
-  app.innerHTML=`<p class="mut">Perubahan tarif hanya berlaku untuk gadai baru.</p><div class="grid">${D.kategori.map(k=>`<div class="card" data-kat="${k.kode}"><h2>${esc(k.nama)}</h2>${f.map(([c,n,d])=>`<label>${n}</label><input type="number" step="any" min="0" data-c="${c}" data-d="${d}" value="${k[c]/d}">`).join('')}<div class="row"><button data-simpan>Simpan</button></div></div>`).join('')}</div>
+  app.innerHTML=`<div class="card"><h2>Preset Tarif Standar (1 Bulan)</h2>
+   <p class="mut">Terapkan standar: periode &amp; jatuh tempo <b>30 hari</b>, masa tenggang <b>14 hari</b>, sewa modal <b>10%/bulan</b>, denda <b>5%</b>, dan biaya admin <b>2%–3%</b> minimum <b>Rp10.000</b>. Perubahan tarif berlaku untuk gadai baru.</p>
+   <div class="row">
+     <label style="margin:0">Persentase biaya admin:
+       <select id="preset-adm" style="width:auto;margin-left:6px"><option value="200">2%</option><option value="250" selected>2,5%</option><option value="300">3%</option></select>
+     </label>
+     <button id="terapkan-preset">Terapkan ke semua kategori</button>
+   </div></div>
+  <div class="grid">${D.kategori.map(k=>`<div class="card" data-kat="${k.kode}"><h2>${esc(k.nama)}</h2>${f.map(([c,n,d])=>`<label>${n}</label><input type="number" step="any" min="0" data-c="${c}" data-d="${d}" value="${k[c]/d}">`).join('')}<div class="row"><button data-simpan>Simpan</button></div></div>`).join('')}</div>
   <div class="card"><h2>Daftar harga pasar</h2><div class="grid"><select id="hk">${D.kategori.map(k=>`<option value="${k.kode}">${esc(k.nama)}</option>`).join('')}</select><input id="hn" placeholder="Nama / tipe barang"><input id="hh" inputmode="numeric" placeholder="Harga bekas (Rp)"></div><div class="row"><button id="hs">Simpan harga</button></div>
    <div class="tbl"><table>${D.harga.map(h=>`<tr><td>${esc(h.kategori)}</td><td>${esc(h.nama_barang)}</td><td class="n">${rp(h.harga_pasar)}</td><td class="mut">${new Date(h.updated_at).toLocaleDateString('id-ID')}</td><td><button class="sec" data-hapus="${h.id}">Hapus</button></td></tr>`).join('')}</table></div></div>`;
+  $('#terapkan-preset').onclick=()=>jalan(async()=>{
+    const admBps=Number($('#preset-adm').value)||250;
+    if(!await tanya(`Terapkan tarif 30 hari, tenggang 14 hari, sewa 10%, denda 5%, admin ${pct(admBps)} min Rp10.000 ke ${D.kategori.length} kategori?`))return;
+    for(const k of D.kategori){
+      await api('simpan_kategori',{kode:k.kode,ltv_bps:k.ltv_bps,sewa_bps:1000,periode_hari:30,tenor_hari:30,tenggang_hari:14,denda_bps:500,admin_bps:admBps,admin_min:10000});
+    }
+    await muat();toast('Tarif standar 30 hari diterapkan ke semua kategori');
+  });
   $('#hh').oninput=e=>fmtInput(e.target);
   app.querySelectorAll('[data-kat]').forEach(c=>c.querySelector('[data-simpan]').onclick=()=>jalan(async()=>{const d={kode:c.dataset.kat};c.querySelectorAll('[data-c]').forEach(i=>d[i.dataset.c]=Math.round(Number(i.value)*Number(i.dataset.d)));await api('simpan_kategori',d);await muat();toast('Tarif disimpan')}));
   $('#hs').onclick=()=>jalan(async()=>{await api('simpan_harga',{kategori:$('#hk').value,nama_barang:$('#hn').value,harga_pasar:num($('#hh').value)});await muat();toast('Harga disimpan')});
