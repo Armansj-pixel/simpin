@@ -36,7 +36,7 @@
 <div id="login" class="min-h-screen flex items-center justify-center p-4">
   <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3">
     <div class="flex items-center justify-between"><h1 class="font-bold text-white">SIMPIN Admin</h1>
-      <button type="button" class="btn" onclick="openCfg()">Koneksi</button></div>
+      <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a><button type="button" class="btn" onclick="openCfg()">Koneksi</button></div></div>
     <div id="conn" class="text-xs text-slate-400"></div>
     <input id="em" type="email" required placeholder="Email admin" class="inp" />
     <input id="pw" type="password" required placeholder="Password" class="inp" />
@@ -51,7 +51,7 @@
       <b class="text-white">SIMPIN Admin</b>
       <nav id="nav" class="flex gap-1 text-xs overflow-x-auto"></nav>
       <div class="flex gap-2 items-center"><span id="who" class="text-xs text-slate-500 hidden sm:inline"></span>
-        <button class="btn" onclick="load()">Muat ulang</button><button class="btn" onclick="logout()">Keluar</button></div>
+        <a href="/gadai.html" class="btn">Kasir Gadai</a><button class="btn" onclick="load()">Muat ulang</button><button class="btn" onclick="logout()">Keluar</button></div>
     </div>
   </header>
   <main id="main" class="max-w-7xl mx-auto p-4 space-y-4"></main>
@@ -77,7 +77,7 @@ const WARNA = { AKTIF:'ok', LUNAS:'ok', BERHASIL:'ok', TERKIRIM:'ok', DISETUJUI:
 const tag = (s) => `<span class="tag ${WARNA[s] ?? ''}">${esc(s)}</span>`;
 
 // ---------- koneksi ----------
-let sb = null, S = null, tab = 'ringkasan', simTimer = null;
+let sb = null, S = null, G = null, tab = 'ringkasan', simTimer = null;
 // Bawaan: project simpin. Hanya URL + anon key (publik, dilindungi RLS dan peran admin).
 const DEFAULT_CFG = {
   url: 'https://pdqajttcffdqbdjycxfj.supabase.co',
@@ -148,10 +148,16 @@ async function enter() {
   if (!S) return;
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
 }
-async function logout() { if (sb) await sb.auth.signOut(); S = null; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
+async function logout() { if (sb) await sb.auth.signOut(); S = null; G = null; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
 async function load() {
-  try { S = await call('simpin-admin', { action: 'snapshot' }); $('who').textContent = ''; render(); }
-  catch (e) { toast(e.message === 'forbidden' ? 'Akun ini bukan admin (app_metadata.role = admin).' : e.message, 'error'); S = null; throw e; }
+  try {
+    const [sRes, gRes] = await Promise.all([
+      call('simpin-admin', { action: 'snapshot' }),
+      call('simpin-gadai', { action: 'snapshot' }).catch(() => null),
+    ]);
+    S = sRes; G = gRes; $('who').textContent = ''; render();
+  }
+  catch (e) { toast(e.message === 'forbidden' ? 'Akun ini bukan admin (app_metadata.role = admin).' : e.message, 'error'); S = null; G = null; throw e; }
 }
 
 // ---------- render ----------
@@ -186,7 +192,66 @@ function vRingkasan() {
     <div class="card p-3">Menunggu pencairan: <b class="text-white">${n(['MENUNGGU_PENCAIRAN'])}</b></div>
     <div class="card p-3">Pinjaman berjalan: <b class="text-white">${n(['AKTIF', 'TUNGGAKAN'])}</b></div>
     <div class="card p-3">Menunggak/macet: <b class="text-red-300">${n(['TUNGGAKAN', 'MACET'])}</b></div>
+  </div>
+  ${vGadaiRingkasan(p)}`;
+}
+
+function vGadaiRingkasan(p) {
+  if (!G) return '';
+  const gAktif = (G.gadai || []).filter((x) => x.status === 'AKTIF');
+  const gLelang = gAktif.filter((x) => x.tagihan?.siap_lelang).length;
+  const gPokok = gAktif.reduce((s, x) => s + Number(x.tagihan?.pokok ?? x.pokok ?? 0), 0);
+  const gBuka = Boolean((G.sesi || []).find((s) => !s.ditutup_at));
+  const totalGabungan = Number(p.kas_tersedia_pencairan || 0) + Number(G.kas_tunai || 0);
+  return `
+  <div class="card p-4 space-y-3">
+    <div class="flex flex-wrap gap-2 justify-between items-center">
+      <div><h3 class="font-bold text-white">Kasir Gadai · Sinkron Dana</h3>
+        <div class="text-xs text-slate-400">Status laci: ${gBuka ? '<span class="text-emerald-400 font-semibold">Kas buka</span>' : '<span class="text-amber-300 font-semibold">Kas tutup</span>'} · Total dana gabungan (SIMPIN + Laci Gadai): <span class="mono text-white">${rp(totalGabungan)}</span></div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button class="btn btn-p" onclick="formMutasiGadai()">Pindah dana ↔ Laci Gadai</button>
+        <a href="/gadai.html" class="btn">Buka Kasir Gadai</a>
+      </div>
+    </div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+      <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Laci Kasir Gadai</div><div class="text-base font-bold mono text-emerald-400">${rp(G.kas_tunai)}</div></div>
+      <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Gadai aktif</div><div class="text-base font-bold mono text-white">${gAktif.length} barang</div></div>
+      <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Pokok gadai berjalan</div><div class="text-base font-bold mono text-white">${rp(gPokok)}</div></div>
+      <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Siap lelang</div><div class="text-base font-bold mono ${gLelang > 0 ? 'text-red-400' : 'text-slate-400'}">${gLelang} barang</div></div>
+    </div>
   </div>`;
+}
+
+function formMutasiGadai() {
+  if (!G) return;
+  modal(`<h3 class="font-bold text-white">Pindah dana SIMPIN ↔ Laci Gadai</h3>
+    <div class="text-xs text-slate-400 space-y-1 bg-[#0b0e14] border border-slate-800 rounded p-2.5">
+      <div>Laci Gadai: <b class="mono text-emerald-400">${rp(G.kas_tunai)}</b></div>
+      <div>Kas Manual SIMPIN: <b class="mono text-white">${rp(G.kas_manual)}</b></div>
+      <div>Borderpay SIMPIN: <b class="mono text-white">${rp(G.kas_borderpay)}</b></div>
+    </div>
+    <label class="text-xs text-slate-400">Arah perpindahan</label>
+    <select id="mg-arah" class="inp">
+      <option value="ISI_MANUAL">Kas Manual SIMPIN → Laci Gadai</option>
+      <option value="SETOR_MANUAL">Laci Gadai → Kas Manual SIMPIN</option>
+      <option value="ISI">Borderpay SIMPIN → Laci Gadai</option>
+      <option value="SETOR">Laci Gadai → Borderpay SIMPIN</option>
+      <option value="MODAL">Tambah modal tunai ke Laci Gadai</option>
+    </select>
+    <input id="mg-nom" type="number" min="1000" step="1000" class="inp mono" placeholder="Nominal (Rp)" />
+    <input id="mg-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
+    <div class="flex justify-end gap-2"><button class="btn" onclick="closeModal()">Batal</button>
+      <button class="btn btn-p" onclick="kirimMutasiGadai()">Catat mutasi</button></div>`);
+}
+async function kirimMutasiGadai() {
+  const arah = $('mg-arah').value, nominal = Number($('mg-nom').value), ref = $('mg-ref').value.trim();
+  if (!Number.isSafeInteger(nominal) || nominal <= 0) return toast('Masukkan nominal bulat yang valid.', 'error');
+  if (arah === 'ISI_MANUAL' && nominal > Number(G?.kas_manual || 0)) return toast('Nominal melebihi saldo Kas Manual SIMPIN.', 'error');
+  if (arah === 'ISI' && nominal > Number(G?.kas_borderpay || 0)) return toast('Nominal melebihi saldo Borderpay SIMPIN.', 'error');
+  if (['SETOR', 'SETOR_MANUAL'].includes(arah) && nominal > Number(G?.kas_tunai || 0)) return toast('Nominal melebihi saldo Laci Gadai.', 'error');
+  closeModal();
+  await act('simpin-gadai', { action: 'mutasi_kas', arah, nominal, ref: ref || crypto.randomUUID() }, 'Mutasi dana SIMPIN ↔ Laci Gadai tersinkron');
 }
 
 function formModal() {
@@ -333,7 +398,7 @@ function vPinjaman() {
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
-          <td class="text-right space-x-1">${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="kirimWa('${a.id}')">Kirim WA</button><button class="btn" onclick="bagikanTagihanWa('${a.id}')">Bagikan WA</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+          <td class="text-right space-x-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn btn-g" onclick="kirimWa('${a.id}')">Kirim WA</button>` : ''}<button class="btn" onclick="bagikanTagihanWa('${a.id}')">Bagikan WA</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
         <p class="text-[11px] text-slate-500">Pembayaran tercatat otomatis dari Borderpay; tidak ada tombol "lunas manual" agar ledger tetap cocok dengan saldo gateway.</p>` : ''}
     </div>`;
   }).join('') : '<div class="card p-4 text-xs text-slate-500">Belum ada pinjaman.</div>');
