@@ -432,12 +432,14 @@ function detail(g){
     if(u<n)throw new Error('Uang diterima kurang');
     if(!await tanya(`${j==='TEBUS'?'Tebus':'Perpanjang'} ${g.no_sbg}, terima ${rp(n)}${disc>0?` (termasuk diskon sewa 50%: −${rp(disc)})`:''}?`))return;
     const r=await aksi('bayar',{jenis:j,cicil_pokok:c,total_dilihat:n,...(disc>0?{diskon_sewa:disc}:{})},j==='TEBUS'?'Lunas. Serahkan barang ke nasabah.':'Perpanjangan tersimpan');
-    bukaBuktiBayar(D.gadai.find(x=>x.id===g.id)||g,r.data,u)});
+    bukaBuktiBayar(D.gadai.find(x=>x.id===g.id)||g,r.data,u,{disc,sewaAsli:t.sewa,pokokSebelum:t.pokok,cicil:c})});
 }
 
 /* ---------- Bukti, Cetak, PNG & WhatsApp ---------- */
 function tampilBuktiModal(d,printHtml){
-  const rowsHtml=d.rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
+  const rowsHtml=d.rows.map(([k,v])=>k==='---'
+    ?`<div style="border-top:1px dashed var(--line);margin:8px 0 4px;padding-top:6px;font-size:11px;font-weight:700;text-transform:uppercase;color:var(--mut)">${esc(v)}</div>`
+    :`<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
   $('#dlg-box').innerHTML=`<div style="border:1px solid var(--line);border-radius:8px;padding:12px;background:#fafbfa">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px">
       <div style="display:flex;align-items:center;gap:8px">
@@ -448,9 +450,10 @@ function tampilBuktiModal(d,printHtml){
     </div>
     ${rowsHtml}
     <div class="kv" style="border:0;padding-top:8px;font-size:16px"><span>${esc(d.totalLabel)}</span><b>${rp(d.total)}</b></div>
+    ${d.catatan?`<div class="mut" style="font-size:11.5px;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line)">${esc(d.catatan)}</div>`:''}
   </div>
   <label>Pesan WhatsApp ${d.noHp?'('+esc(d.noHp)+')':'(nomor HP belum diisi)'}</label>
-  <textarea id="bk-wa" rows="5">${esc(d.waText)}</textarea>
+  <textarea id="bk-wa" rows="6">${esc(d.waText)}</textarea>
   <div class="row">
     <button id="bk-png">Unduh PNG</button>
     <button class="sec" id="bk-print">Cetak Struk</button>
@@ -467,7 +470,16 @@ function tampilBuktiModal(d,printHtml){
 }
 const _logoImg=new Image();_logoImg.src='/src/assets/images/carlotech_finance_logo_1797071285327.jpg';
 function unduhBuktiPng(d){
-  const scale=2, w=500, pad=24, h=190+d.rows.length*25;
+  const noteLines=[];
+  if(d.catatan){
+    let line='';
+    for(const w0 of String(d.catatan).split(/\s+/)){
+      if((line+' '+w0).trim().length>72){noteLines.push(line.trim());line=w0}
+      else line=(line+' '+w0).trim();
+    }
+    if(line)noteLines.push(line.trim());
+  }
+  const scale=2, w=540, pad=24, h=196+d.rows.length*24+(noteLines.length?noteLines.length*15+14:0);
   const c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;
   const ctx=c.getContext('2d');ctx.scale(scale,scale);
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
@@ -479,53 +491,118 @@ function unduhBuktiPng(d){
   ctx.fillStyle='#14594a';ctx.font='bold 17px system-ui,sans-serif';ctx.fillText(d.judul,tx,y);y+=14;
   ctx.strokeStyle='#d9ded9';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();ctx.setLineDash([]);y+=22;
   for(const [k,v] of d.rows){
+    if(k==='---'){ctx.fillStyle='#5d6b65';ctx.font='bold 10px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText(String(v).toUpperCase(),pad,y+2);y+=24;continue;}
     ctx.fillStyle='#5d6b65';ctx.font='12px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText(String(k),pad,y);
-    ctx.fillStyle='#16211d';ctx.font='bold 12px monospace';ctx.textAlign='right';ctx.fillText(String(v).slice(0,38),w-pad,y);
-    y+=25;
+    ctx.fillStyle='#16211d';ctx.font='bold 12px monospace';ctx.textAlign='right';ctx.fillText(String(v).slice(0,42),w-pad,y);
+    y+=24;
   }
   ctx.textAlign='left';y+=2;
   ctx.fillStyle='#f4f5f2';ctx.fillRect(pad,y,w-pad*2,44);
   ctx.fillStyle='#16211d';ctx.font='bold 13px system-ui,sans-serif';ctx.fillText(d.totalLabel,pad+12,y+27);
   ctx.font='bold 17px monospace';ctx.textAlign='right';ctx.fillText(rp(d.total),w-pad-12,y+28);
+  ctx.textAlign='left';
+  y+=62;
+  if(noteLines.length){
+    ctx.fillStyle='#5d6b65';ctx.font='11px system-ui,sans-serif';
+    for(const nl of noteLines){ctx.fillText(nl,pad,y);y+=15}
+  }
   c.toBlob(b=>{if(!b)return;const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`gadai-${String(d.ref||'bukti').replace(/[^a-zA-Z0-9_-]/g,'_')}.png`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);toast('Gambar bukti diunduh')},'image/png');
 }
 function bukaBuktiSBG(g){
-  const diterima=g.pokok_awal-g.biaya_admin;
+  const diterima=Number(g.pokok_awal||0)-Number(g.biaya_admin||0);
+  const sewa1=ceil100(bps(g.pokok_awal,g.sewa_bps));
+  const diskonCepat=Math.floor(sewa1/2);
+  const sewaCepat=sewa1-diskonCepat;
+  const kembaliNormal=Number(g.pokok_awal||0)+sewa1;
+  const kembaliCepat=Number(g.pokok_awal||0)+sewaCepat;
+  const dendaNom=ceil100(bps(g.pokok_awal,g.denda_bps));
+  const gradePct=g.grade==='A'?'100%':g.grade==='B'?'85%':'70%';
+  const potKondisiPct=(Number(g.potongan_bps||0)/100).toLocaleString('id-ID')+'%';
   const waText=[
     `*SURAT BUKTI GADAI (${g.no_sbg}) — CARLOTECH FINANCE*`,
     `Tanggal: ${tgl(g.tgl_gadai)}`,
     `Nasabah: ${g.nasabah}`,
-    `Barang: ${g.nama_barang} (Grade ${g.grade})`,
+    `Barang: ${g.nama_barang} (Grade ${g.grade} ${gradePct}, pot. minus ${potKondisiPct})`,
     g.nomor_seri?`IMEI/Seri: ${g.nomor_seri}`:'',
-    `Pinjaman: ${rp(g.pokok_awal)} (Admin ${rp(g.biaya_admin)})`,
-    `*Diterima: ${rp(diterima)}*`,
-    `Sewa modal/${g.periode_hari} hr: ${pct(g.sewa_bps)}`,
-    `Tebus 0-3 hari setelah gadai: diskon sewa 50%.`,
+    g.catatan?`Kondisi/Catatan: ${g.catatan}`:'',
+    `*Rincian Pencairan & Potongan:*`,
+    `- Harga Pasar Acuan: ${rp(g.harga_pasar)} (Taksiran ${rp(g.taksiran)})`,
+    `- Pokok Pinjaman: ${rp(g.pokok_awal)}`,
+    `- Potongan Biaya Admin: -${rp(g.biaya_admin)}`,
+    `*Diterima Bersih: ${rp(diterima)}*`,
+    `*Rincian Pengembalian:*`,
+    `- Sewa Modal (${g.periode_hari} hr · ${pct(g.sewa_bps)}): ${rp(sewa1)}`,
+    `- Total Pengembalian Normal: ${rp(kembaliNormal)}`,
+    `- Tebus Cepat 0-3 hr (Diskon 50% Sewa -${rp(diskonCepat)}): ${rp(kembaliCepat)}`,
+    `- Denda Lewat Jatuh Tempo (${pct(g.denda_bps)}): ${rp(dendaNom)}`,
     `Jatuh tempo: ${tgl(g.jatuh_tempo)}`,
     `Mohon simpan bukti ini untuk penebusan/perpanjangan.`,
   ].filter(Boolean).join('\n');
   tampilBuktiModal({
     judul:`SBG ${g.no_sbg}`,status:g.status,ref:g.no_sbg,noHp:g.no_hp,
-    rows:[['Tanggal Gadai',tgl(g.tgl_gadai)],['Nasabah',g.nasabah],['Barang',`${g.nama_barang} (${g.grade})`],['IMEI / Seri',g.nomor_seri||'-'],['Pinjaman',rp(g.pokok_awal)],['Biaya Admin',rp(g.biaya_admin)],['Jatuh Tempo',tgl(g.jatuh_tempo)]],
-    totalLabel:'Diterima Nasabah',total:diterima,waText
+    rows:[
+      ['Tanggal Gadai',tgl(g.tgl_gadai)],
+      ['Nasabah',g.nasabah],
+      ['Barang',`${g.nama_barang} (${g.grade})`],
+      ['IMEI / Seri',g.nomor_seri||'-'],
+      ['Jatuh Tempo',tgl(g.jatuh_tempo)],
+      ['---','Rincian Taksiran & Potongan'],
+      ['Harga Pasar Acuan',rp(g.harga_pasar)],
+      [`Grade ${g.grade} (${gradePct}) · Minus`,potKondisiPct==='0%'?'0%':'− '+potKondisiPct],
+      ['Nilai Taksiran',rp(g.taksiran)],
+      ['Pokok Pinjaman',rp(g.pokok_awal)],
+      ['Potongan Biaya Admin',`− ${rp(g.biaya_admin)}`],
+      ['Total Potongan Pencairan',`− ${rp(g.biaya_admin)}`],
+      ['---','Rincian Pengembalian'],
+      [`Sewa / ${g.periode_hari} hr (${pct(g.sewa_bps)})`,rp(sewa1)],
+      ['Total Pengembalian Normal',rp(kembaliNormal)],
+      ['Tebus Cepat 0–3 hr (Diskon 50%)',`${rp(kembaliCepat)} (hemat ${rp(diskonCepat)})`],
+      [`Denda Terlambat (${pct(g.denda_bps)})`,rp(dendaNom)],
+    ],
+    catatan:g.catatan||'',
+    totalLabel:'Bersih Diterima Nasabah',total:diterima,waText
   }, sbgHtml(g));
 }
-function bukaBuktiBayar(g,x,u){
+function bukaBuktiBayar(g,x,u,info={}){
   const jenis=x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN';
+  const disc=Number(info.disc||0);
+  const sewaNormal=disc>0?Number(info.sewaAsli||(Number(x.sewa||0)+disc)):Number(x.sewa||0);
+  const uangTerima=Number(u||x.arus_kas||0);
+  const kembali=Math.max(0,uangTerima-Number(x.arus_kas||0));
+  const estTebusBerikut=Number(g.pokok||0)+ceil100(bps(g.pokok,g.sewa_bps));
   const waText=[
     `*${jenis} (${g.no_sbg}) — CARLOTECH FINANCE*`,
     `Waktu: ${new Date(x.created_at).toLocaleString('id-ID')}`,
     `Nasabah: ${g.nasabah}`,
     `Barang: ${g.nama_barang}`,
-    `Pokok: ${rp(x.pokok)} | Sewa: ${rp(x.sewa)}${x.denda>0?' | Denda: '+rp(x.denda):''}`,
-    `*Total Dibayar: ${rp(x.arus_kas)}*`,
-    x.jenis==='PERPANJANG'?`Sisa pokok: ${rp(g.pokok)} · Jatuh tempo baru: ${tgl(g.jatuh_tempo)}`:`Status: LUNAS (barang diserahkan).`,
-  ].join('\n');
+    `*Rincian Tagihan & Potongan:*`,
+    `- Pokok Dibayar: ${rp(x.pokok)}`,
+    disc>0?`- Sewa Modal Normal: ${rp(sewaNormal)}`:'',
+    disc>0?`- Potongan Diskon Sewa (50%): -${rp(disc)}`:'',
+    `- Sewa Modal Dibayar: ${rp(x.sewa)}`,
+    `- Denda: ${rp(x.denda)}`,
+    `*Total Tagihan: ${rp(x.arus_kas)}*`,
+    `Uang Diterima: ${rp(uangTerima)} | Kembalian: ${rp(kembali)}`,
+    x.jenis==='PERPANJANG'?`Sisa pokok: ${rp(g.pokok)} · Est. tebus periode baru: ${rp(estTebusBerikut)} · Jatuh tempo baru: ${tgl(g.jatuh_tempo)}`:`Status: LUNAS (barang diserahkan).`,
+  ].filter(Boolean).join('\n');
   tampilBuktiModal({
     judul:`${jenis} ${g.no_sbg}`,status:x.jenis,ref:g.no_sbg,noHp:g.no_hp,
-    rows:[['Waktu',new Date(x.created_at).toLocaleString('id-ID')],['Nasabah',g.nasabah],['Barang',g.nama_barang],['Pokok',rp(x.pokok)],['Sewa Modal',rp(x.sewa)],['Denda',rp(x.denda)],...(x.jenis==='PERPANJANG'?[['Sisa Pokok',rp(g.pokok)],['Jatuh Tempo Baru',tgl(g.jatuh_tempo)]]:[])],
-    totalLabel:'Total Dibayar',total:x.arus_kas,waText
-  }, strukHtml(g,x,u));
+    rows:[
+      ['Waktu',new Date(x.created_at).toLocaleString('id-ID')],
+      ['Nasabah',g.nasabah],
+      ['Barang',g.nama_barang],
+      ['---','Rincian Tagihan & Potongan'],
+      ['Pokok Dibayar',rp(x.pokok)],
+      ...(disc>0?[['Sewa Modal Normal',rp(sewaNormal)],['Potongan Diskon Sewa (50%)',`− ${rp(disc)}`]]:[]),
+      ['Sewa Modal Dibayar',rp(x.sewa)],
+      ['Denda',rp(x.denda)],
+      ['---','Pembayaran & Pengembalian'],
+      ['Uang Tunai Diterima',rp(uangTerima)],
+      ['Uang Kembalian',rp(kembali)],
+      ...(x.jenis==='PERPANJANG'?[['Sisa Pokok Pinjaman',rp(g.pokok)],['Est. Tebus Periode Baru',rp(estTebusBerikut)],['Jatuh Tempo Baru',tgl(g.jatuh_tempo)]]:[]),
+    ],
+    totalLabel:'Total Tagihan Dibayar',total:x.arus_kas,waText
+  }, strukHtml(g,x,u,info));
 }
 function bukaWaGadai(g){
   const t=g.tagihan, ds=infoDiskonSewa(g);
@@ -558,8 +635,8 @@ function bukaWaGadai(g){
 /* ---------- Cetak Thermal ---------- */
 const baris=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
 function cetak(html){$('#cetak').innerHTML=html;window.print()}
-const sbgHtml=g=>`<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p><p style="text-align:center;margin-top:10px">CarloTech Finance · finance.carlotech.my.id</p>`;
-const strukHtml=(g,x,u)=>`<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}<p style="text-align:center;margin-top:12px">CarloTech Finance · finance.carlotech.my.id</p>`;
+const sbgHtml=g=>{const sewa1=ceil100(bps(g.pokok_awal,g.sewa_bps)), disc=Math.floor(sewa1/2), dendaNom=ceil100(bps(g.pokok_awal,g.denda_bps)), gradePct=g.grade==='A'?'100%':g.grade==='B'?'85%':'70%', potKondisi=(Number(g.potongan_bps||0)/100).toLocaleString('id-ID')+'%';return `<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Harga pasar',rp(g.harga_pasar))}${baris(`Grade ${g.grade}`,gradePct)}${baris('Pot. minus','-'+potKondisi)}${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Pot. admin','-'+rp(g.biaya_admin))}${baris('Diterima bersih',rp(g.pokok_awal-g.biaya_admin))}<hr>${baris(`Sewa/${g.periode_hari} hr`,rp(sewa1)+' ('+pct(g.sewa_bps)+')')}${baris('Tebus normal',rp(Number(g.pokok_awal||0)+sewa1))}${baris('Tebus 0-3 hr',rp(Number(g.pokok_awal||0)+sewa1-disc)+' (-'+rp(disc)+')')}${baris('Denda lewat',rp(dendaNom)+' ('+pct(g.denda_bps)+')')}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p><p style="text-align:center;margin-top:10px">CarloTech Finance · finance.carlotech.my.id</p>`};
+const strukHtml=(g,x,u,info={})=>{const disc=Number(info.disc||0), sewaNormal=disc>0?Number(info.sewaAsli||(Number(x.sewa||0)+disc)):Number(x.sewa||0), estTebus=Number(g.pokok||0)+ceil100(bps(g.pokok,g.sewa_bps));return `<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${disc>0?baris('Sewa normal',rp(sewaNormal))+baris('Diskon 50%','-'+rp(disc)):''}${baris('Sewa dibayar',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}<hr>${baris('Tunai',rp(u))}${baris('Kembalian',rp(Math.max(0,Number(u||0)-Number(x.arus_kas||0))))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Est. tebus baru',rp(estTebus))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}<p style="text-align:center;margin-top:12px">CarloTech Finance · finance.carlotech.my.id</p>`};
 
 /* ---------- Kas & Sinkron Dana ---------- */
 function vKas(){

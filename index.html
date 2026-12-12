@@ -697,7 +697,9 @@ function bukaKwitansiModal(d) {
         <div class="flex justify-between gap-3"><span class="text-slate-500">No. Referensi</span><span class="mono font-semibold text-right">${esc(d.ref || '-')}</span></div>
         <div class="flex justify-between gap-3"><span class="text-slate-500">Tanggal</span><span class="mono text-right">${esc(d.tanggal || '-')}</span></div>
         ${d.pihak ? `<div class="flex justify-between gap-3"><span class="text-slate-500">Pihak / Anggota</span><span class="font-semibold text-right">${esc(d.pihak)}</span></div>` : ''}
-        ${d.baris.map(([k, v]) => `<div class="flex justify-between gap-3"><span class="text-slate-500">${esc(k)}</span><span class="mono text-right">${esc(v)}</span></div>`).join('')}
+        ${d.baris.map(([k, v]) => k === '---'
+          ? `<div class="pt-2 pb-0.5 mt-1 border-t border-dashed border-slate-200 text-[10px] font-bold uppercase tracking-wider text-slate-500">${esc(v)}</div>`
+          : `<div class="flex justify-between gap-3"><span class="text-slate-500">${esc(k)}</span><span class="mono text-right">${esc(v)}</span></div>`).join('')}
       </div>
       <div class="border-t border-dashed border-slate-300 pt-3">
         <div class="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-2">
@@ -728,14 +730,25 @@ const _logoImg = new Image();
 _logoImg.src = '/src/assets/images/carlotech_finance_logo_1797071285327.jpg';
 function unduhKwitansiPng() {
   if (!_kwData) return;
-  const d = _kwData, scale = 2, w = 520, pad = 28;
+  const d = _kwData, scale = 2, w = 560, pad = 28;
   const rows = [
     ['No. Referensi', d.ref || '-'],
     ['Tanggal', d.tanggal || '-'],
     ...(d.pihak ? [['Pihak / Anggota', d.pihak]] : []),
     ...d.baris,
   ];
-  const h = 230 + rows.length * 26 + (d.catatan ? 26 : 0);
+  const noteText = d.catatan ? String(d.catatan) : '';
+  const noteLines = [];
+  if (noteText) {
+    const words = noteText.split(/\s+/);
+    let line = '';
+    for (const word of words) {
+      if ((line + ' ' + word).trim().length > 74) { noteLines.push(line.trim()); line = word; }
+      else line = (line + ' ' + word).trim();
+    }
+    if (line) noteLines.push(line.trim());
+  }
+  const h = 228 + rows.length * 25 + (noteLines.length ? noteLines.length * 15 + 14 : 0);
   const c = document.createElement('canvas');
   c.width = w * scale; c.height = h * scale;
   const ctx = c.getContext('2d');
@@ -773,14 +786,20 @@ function unduhKwitansiPng() {
   ctx.strokeStyle = '#cbd5e1'; ctx.setLineDash([5, 4]);
   ctx.beginPath(); ctx.moveTo(pad, y); ctx.lineTo(w - pad, y); ctx.stroke();
   ctx.setLineDash([]);
-  y += 24;
+  y += 22;
 
   for (const [k, v] of rows) {
+    if (k === '---') {
+      ctx.fillStyle = '#64748b'; ctx.font = 'bold 10px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(String(v).toUpperCase(), pad, y + 2);
+      y += 25;
+      continue;
+    }
     ctx.fillStyle = '#64748b'; ctx.font = '12px Inter, system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText(String(k), pad, y);
     ctx.fillStyle = '#0f172a'; ctx.font = 'bold 12px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right';
-    ctx.fillText(String(v).slice(0, 40), w - pad, y);
-    y += 26;
+    ctx.fillText(String(v).slice(0, 44), w - pad, y);
+    y += 25;
   }
   ctx.textAlign = 'left';
   y += 4;
@@ -796,12 +815,15 @@ function unduhKwitansiPng() {
   ctx.fillStyle = '#0f172a'; ctx.font = 'bold 19px ui-monospace, Menlo, monospace'; ctx.textAlign = 'right';
   ctx.fillText(rp(d.nominal), w - pad - 14, y + 33);
   ctx.textAlign = 'left';
-  y += 72;
+  y += 70;
 
-  if (d.catatan) {
+  if (noteLines.length) {
     ctx.fillStyle = '#64748b'; ctx.font = '11px Inter, system-ui, sans-serif';
-    ctx.fillText(String(d.catatan).slice(0, 72), pad, y);
-    y += 24;
+    for (const nl of noteLines) {
+      ctx.fillText(nl, pad, y);
+      y += 15;
+    }
+    y += 8;
   }
   ctx.fillStyle = '#94a3b8'; ctx.font = '10px Inter, system-ui, sans-serif';
   ctx.fillText('Dokumen ini diterbitkan otomatis oleh CarloTech Finance (finance.carlotech.my.id)', pad, y);
@@ -827,18 +849,77 @@ function bukaKwitansiPayout(payoutId) {
   const rk = po.rekening_id && pm ? pm.rekening.find((r) => r.id === po.rekening_id) : null;
   const rekLabel = rk ? `${rk.bank_code} ${rk.account_number} a.n. ${rk.account_name}` : (po.sumber === 'MANUAL' ? 'Tunai / Rekening Manual' : '-');
   const bukti = po.bukti || po.bukti_manual || po.referensi_manual || po.provider_ref || po.ref || '-';
-  const jenis = po.jenis === 'PENCAIRAN_SIMPANAN' ? 'Pencairan Simpanan Wajib' : 'Pencairan Pinjaman';
+  const isSimp = po.jenis === 'PENCAIRAN_SIMPANAN';
+  const jenis = isSimp ? 'Pencairan Simpanan Wajib' : 'Pencairan Pinjaman';
   const sumber = po.sumber === 'MANUAL' ? 'Kas Manual (Tunai/Bank)' : (po.sumber || 'Borderpay');
   const tanggal = tglJam(po.selesai_at || po.updated_at || po.created_at);
-  const baris = [
+  const biayaPo = Number(po.biaya_aktual || po.fee || 0);
+
+  let baris = [
     ['Jenis Transaksi', jenis],
     ...(l ? [['Produk / Tenor', `${l.produk_kode} · ${l.tenor} bln`]] : []),
-    ...(l && po.jenis !== 'PENCAIRAN_SIMPANAN' ? [['Pokok Pinjaman', rp(l.pokok)]] : []),
     ['Sumber Dana', sumber],
     ['Tujuan', rekLabel],
     ['Bukti / No. Resi', bukti],
-    ...(Number(po.biaya_aktual || po.fee || 0) > 0 ? [['Biaya Transfer', rp(po.biaya_aktual || po.fee)]] : []),
   ];
+  let waDetail = [];
+
+  if (isSimp) {
+    const simpKotor = Number(po.nominal_transfer || 0) + biayaPo;
+    baris.push(
+      ['---', 'Rincian Potongan Simpanan'],
+      ['Total Simpanan Wajib', rp(simpKotor)],
+      ['Potongan Biaya Transfer', `− ${rp(biayaPo)}`],
+    );
+    waDetail = [
+      `Total Simpanan Wajib: ${rp(simpKotor)}`,
+      `Potongan Biaya Transfer: -${rp(biayaPo)}`,
+    ];
+  } else if (l) {
+    const adminAwal = Number(l.admin_awal || 0);
+    const provisi = Number(l.provisi || 0);
+    const biayaTf = Number(l.biaya_transfer || 0);
+    const pelunasanLama = Number(l.pelunasan_lama || 0);
+    const sumPot = adminAwal + provisi + biayaTf + pelunasanLama;
+    const totalPotongan = sumPot > 0 ? sumPot : Math.max(0, Number(l.pokok || 0) - Number(l.pencairan_bersih || po.nominal_transfer || 0));
+    const bungaTotal = Number(l.bunga_total || 0);
+    const totalPengembalian = Number(l.pokok || 0) + bungaTotal;
+    const simpBln = Number(l.simpanan_bulanan || 0);
+    const totalSimp = simpBln * Number(l.tenor || 0);
+
+    baris.push(
+      ['---', 'Rincian Potongan Pencairan'],
+      ['Pokok Pinjaman', rp(l.pokok)],
+      ['Potongan Admin Awal', `− ${rp(adminAwal)}`],
+      ['Potongan Provisi', `− ${rp(provisi)}`],
+      ['Potongan Biaya Transfer', `− ${rp(biayaTf)}`],
+      ...(pelunasanLama > 0 ? [['Potongan Pelunasan Top-Up', `− ${rp(pelunasanLama)}`]] : []),
+      ['Total Potongan', `− ${rp(totalPotongan)}`],
+      ...(biayaPo > 0 && biayaPo !== biayaTf ? [['Biaya Transfer Bank Aktual', rp(biayaPo)]] : []),
+      ['---', 'Rincian Pengembalian'],
+      [`Total Bunga (${l.tenor} bln)`, rp(bungaTotal)],
+      ['Total Pengembalian (Pokok+Bunga)', rp(totalPengembalian)],
+      ['Angsuran Tetap / Bln', rp(l.angsuran_tetap || 0)],
+      ...(simpBln > 0 ? [['Simpanan Wajib / Bln', `${rp(simpBln)} (total ${rp(totalSimp)})`]] : []),
+    );
+    waDetail = [
+      `Pokok Pinjaman: ${rp(l.pokok)}`,
+      `*Rincian Potongan:*`,
+      `- Admin Awal: -${rp(adminAwal)}`,
+      `- Provisi: -${rp(provisi)}`,
+      `- Biaya Transfer: -${rp(biayaTf)}`,
+      pelunasanLama > 0 ? `- Pelunasan Pinjaman Lama: -${rp(pelunasanLama)}` : '',
+      `Total Potongan: -${rp(totalPotongan)}`,
+      `*Rincian Pengembalian:*`,
+      `- Total Pengembalian (Pokok + Bunga): ${rp(totalPengembalian)}`,
+      `- Angsuran / Bulan: ${rp(l.angsuran_tetap || 0)}`,
+      simpBln > 0 ? `- Simpanan Wajib / Bulan: ${rp(simpBln)} (total ${rp(totalSimp)} dikembalikan saat lunas)` : '',
+    ].filter(Boolean);
+  } else if (biayaPo > 0) {
+    baris.push(['Potongan Biaya Transfer', `− ${rp(biayaPo)}`]);
+    waDetail = [`Potongan Biaya Transfer: -${rp(biayaPo)}`];
+  }
+
   const waText = [
     `*KWITANSI ${jenis.toUpperCase()} — CARLOTECH FINANCE*`,
     `No. Ref: ${po.ref || po.id}`,
@@ -848,7 +929,8 @@ function bukaKwitansiPayout(payoutId) {
     `Sumber: ${sumber}`,
     `Tujuan: ${rekLabel}`,
     `Bukti/Resi: ${bukti}`,
-    `*Nominal Diterima: ${rp(po.nominal_transfer)}*`,
+    ...waDetail,
+    `*Bersih Diterima: ${rp(po.nominal_transfer)}*`,
     `Status: ${po.status}`,
     `Terima kasih.`,
   ].filter(Boolean).join('\n');
@@ -860,9 +942,11 @@ function bukaKwitansiPayout(payoutId) {
     pihak: nama,
     noHp,
     baris,
-    nominalLabel: 'Nominal Dicairkan',
+    nominalLabel: 'Bersih Diterima Anggota',
     nominal: po.nominal_transfer,
-    catatan: l ? `Pinjaman pokok ${rp(l.pokok)} · status pinjaman ${l.status}` : '',
+    catatan: l && !isSimp
+      ? `Pokok ${rp(l.pokok)} − potongan ${rp(Math.max(0, Number(l.pokok || 0) - Number(po.nominal_transfer || 0)))} · Total pengembalian pokok+bunga ${rp(Number(l.pokok || 0) + Number(l.bunga_total || 0))}.`
+      : '',
     waText,
   });
 }
@@ -874,10 +958,26 @@ function bukaRingkasanWa(pinjamanId) {
   const noHp = pm?.no_hp || l.peminjam?.no_hp || '';
   const angs = S.angsuran_belum_lunas.filter((a) => a.pinjaman_id === l.id);
   const next = angs[0];
+  const adminAwal = Number(l.admin_awal || 0);
+  const provisi = Number(l.provisi || 0);
+  const biayaTf = Number(l.biaya_transfer || 0);
+  const pelunasanLama = Number(l.pelunasan_lama || 0);
+  const sumPot = adminAwal + provisi + biayaTf + pelunasanLama;
+  const totalPotongan = sumPot > 0 ? sumPot : Math.max(0, Number(l.pokok || 0) - Number(l.pencairan_bersih || 0));
+  const totalPengembalian = Number(l.pokok || 0) + Number(l.bunga_total || 0);
+  const simpBln = Number(l.simpanan_bulanan || 0);
+
   const baris = [
     ['Produk / Tenor', `${l.produk_kode} · ${l.tenor} bln`],
     ['Pokok Pinjaman', rp(l.pokok)],
-    ['Cair Bersih', rp(l.pencairan_bersih)],
+    ['---', 'Rincian Potongan Pencairan'],
+    ['Admin + Provisi + Transfer', `− ${rp(adminAwal + provisi + biayaTf)}`],
+    ...(pelunasanLama > 0 ? [['Pelunasan Top-Up', `− ${rp(pelunasanLama)}`]] : []),
+    ['Total Potongan', `− ${rp(totalPotongan)}`],
+    ['Cair Bersih Diterima', rp(l.pencairan_bersih)],
+    ['---', 'Rincian Pengembalian'],
+    ['Total Pengembalian (Pokok+Bunga)', rp(totalPengembalian)],
+    ['Angsuran / Bln', rp(l.angsuran_tetap || 0) + (simpBln > 0 ? ` (+ simp. ${rp(simpBln)})` : '')],
     ['Sisa Angsuran', `${angs.length} kali belum lunas`],
     ...(next ? [['Tagihan Berikutnya', `#${next.ke} · ${next.jatuh_tempo} (${rp(next.total)})`]] : []),
   ];
@@ -885,7 +985,8 @@ function bukaRingkasanWa(pinjamanId) {
     `*RINGKASAN PINJAMAN — CARLOTECH FINANCE*`,
     `Nama: ${nama}`,
     `Produk: ${l.produk_kode} (${l.tenor} bln)`,
-    `Pokok: ${rp(l.pokok)}`,
+    `Pokok: ${rp(l.pokok)} | Potongan: -${rp(totalPotongan)} | Cair Bersih: ${rp(l.pencairan_bersih)}`,
+    `Total Pengembalian (Pokok+Bunga): ${rp(totalPengembalian)}`,
     `Status: ${l.status}`,
     next ? `Angsuran berikutnya (#${next.ke}): ${rp(next.total)} (jatuh tempo ${next.jatuh_tempo})` : `Semua angsuran telah lunas.`,
     `Terima kasih.`,
