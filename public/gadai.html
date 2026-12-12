@@ -2,7 +2,10 @@
 <html lang="id">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kasir Gadai · SIMPIN</title>
+<title>Kasir Gadai · CarloTech Finance</title>
+<meta name="description" content="Kasir Gadai CarloTech Finance — taksiran barang, Surat Bukti Gadai, penebusan, dan perpanjangan (finance.carlotech.my.id)." />
+<meta property="og:title" content="Kasir Gadai · CarloTech Finance" />
+<meta property="og:description" content="Kasir Gadai CarloTech Finance — taksiran barang, Surat Bukti Gadai, penebusan, dan perpanjangan (finance.carlotech.my.id)." />
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#16211d;--mut:#5d6b65;--line:#d9ded9;--pri:#14594a;--warn:#9a5b00;--bad:#a52a20}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
@@ -35,7 +38,7 @@ label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
 </style>
 </head>
 <body>
-<header><b>Kasir Gadai</b><span id="info"></span><a class="sec btn" href="/">SIMPIN Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></header>
+<header><b>Kasir Gadai · CarloTech Finance</b><span id="info"></span><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></header>
 <nav id="nav" hidden></nav>
 <main id="app"></main>
 <div id="toast" role="status"></div>
@@ -118,7 +121,7 @@ const admin=()=>D?.role==='admin';
 
 function layarMasuk(){
   $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=true;$('#nav').innerHTML='';$('#info').textContent='';
-  app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><h2>Masuk Kasir Gadai</h2><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
+  app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><h2>Masuk Kasir Gadai · CarloTech Finance</h2><p class="mut" style="margin:-4px 0 8px">finance.carlotech.my.id</p><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
   $('#fm').onsubmit=e=>{e.preventDefault();jalan(async()=>{
     let res;
     try{res=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value})}
@@ -133,10 +136,10 @@ function layarMasuk(){
 
 function render(){
   if(!D)return layarMasuk();
-  const tabs=[['taksir','Taksir & gadai'],['kasir','Tebus & perpanjang'],['kas','Kas & Sinkron SIMPIN'],...(admin()?[['atur','Pengaturan']]:[])];
+  const tabs=[['taksir','Taksir & gadai'],['kasir','Tebus & perpanjang'],['kas','Kas & Sinkron Dana'],...(admin()?[['atur','Pengaturan']]:[])];
   $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=false;
   $('#nav').innerHTML=tabs.map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${n}</button>`).join('');
-  $('#info').innerHTML=`${esc(D.role)} · ${sesiBuka()?'Laci '+rp(D.kas_tunai):'Kas tutup'} · SIMPIN Manual ${rp(D.kas_manual)}`;
+  $('#info').innerHTML=`${esc(D.role)} · ${sesiBuka()?'Laci '+rp(D.kas_tunai):'Kas tutup'} · Kas Manual ${rp(D.kas_manual)}`;
   ({taksir:vTaksir,kasir:vKasir,kas:vKas,atur:vAtur})[tab]();
 }
 
@@ -184,7 +187,7 @@ function vTaksir(){
   };
   hitungPot();
   const katBelum=(D.kategori||[]).filter(k=>k.aktif&&(k.periode_hari!==30||k.tenor_hari!==30||k.tenggang_hari!==14||k.sewa_bps!==1000||k.denda_bps!==500||k.admin_min<10000||k.admin_bps<200||k.admin_bps>300));
-  app.innerHTML=`${sesiBuka()?'':'<div class="card"><span class="tag w">Kas belum dibuka</span> Taksiran bisa dihitung, tetapi pencairan perlu buka kas di menu <b>Kas &amp; Sinkron SIMPIN</b>.</div>'}
+  app.innerHTML=`${sesiBuka()?'':'<div class="card"><span class="tag w">Kas belum dibuka</span> Taksiran bisa dihitung, tetapi pencairan perlu buka kas di menu <b>Kas &amp; Sinkron Dana</b>.</div>'}
   ${katBelum.length?`<div class="card" style="border-color:var(--warn);background:#fffdf7"><span class="tag w">Tarif belum standar 30 hari</span> Kategori (${esc(katBelum.map(k=>k.nama).join(', '))}) belum memakai tarif 30 hari · tenggang 14 hari · sewa 10% · denda 5% · admin 2–3% min Rp10.000. ${admin()?'<button type="button" class="sec" id="go-atur" style="margin-left:8px;padding:4px 10px;font-size:12px">Atur di Pengaturan</button>':'Minta admin memperbarui di menu Pengaturan.'}</div>`:''}
   <div class="grid">
    <div class="card">
@@ -415,7 +418,7 @@ function tampilBuktiModal(d,printHtml){
   const rowsHtml=d.rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
   $('#dlg-box').innerHTML=`<div style="border:1px solid var(--line);border-radius:8px;padding:12px;background:#fafbfa">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px">
-      <div><div class="mut" style="font-size:11px;text-transform:uppercase">Kasir Gadai · SIMPIN</div><b>${esc(d.judul)}</b></div>
+      <div><div class="mut" style="font-size:11px;text-transform:uppercase">Kasir Gadai · CarloTech Finance</div><b>${esc(d.judul)}</b></div>
       <span class="tag">${esc(d.status)}</span>
     </div>
     ${rowsHtml}
@@ -444,7 +447,7 @@ function unduhBuktiPng(d){
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
   ctx.strokeStyle='#d9ded9';ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,h-2);
   let y=30;
-  ctx.fillStyle='#5d6b65';ctx.font='bold 11px system-ui,sans-serif';ctx.fillText('KASIR GADAI · SIMPIN',pad,y);y+=20;
+  ctx.fillStyle='#5d6b65';ctx.font='bold 11px system-ui,sans-serif';ctx.fillText('KASIR GADAI · CARLOTECH FINANCE',pad,y);y+=20;
   ctx.fillStyle='#14594a';ctx.font='bold 17px system-ui,sans-serif';ctx.fillText(d.judul,pad,y);y+=14;
   ctx.strokeStyle='#d9ded9';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();ctx.setLineDash([]);y+=22;
   for(const [k,v] of d.rows){
@@ -461,7 +464,7 @@ function unduhBuktiPng(d){
 function bukaBuktiSBG(g){
   const diterima=g.pokok_awal-g.biaya_admin;
   const waText=[
-    `*SURAT BUKTI GADAI — ${g.no_sbg}*`,
+    `*SURAT BUKTI GADAI (${g.no_sbg}) — CARLOTECH FINANCE*`,
     `Tanggal: ${tgl(g.tgl_gadai)}`,
     `Nasabah: ${g.nasabah}`,
     `Barang: ${g.nama_barang} (Grade ${g.grade})`,
@@ -482,7 +485,7 @@ function bukaBuktiSBG(g){
 function bukaBuktiBayar(g,x,u){
   const jenis=x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN';
   const waText=[
-    `*${jenis} — ${g.no_sbg}*`,
+    `*${jenis} (${g.no_sbg}) — CARLOTECH FINANCE*`,
     `Waktu: ${new Date(x.created_at).toLocaleString('id-ID')}`,
     `Nasabah: ${g.nasabah}`,
     `Barang: ${g.nama_barang}`,
@@ -499,7 +502,7 @@ function bukaBuktiBayar(g,x,u){
 function bukaWaGadai(g){
   const t=g.tagihan, ds=infoDiskonSewa(g);
   const waText=[
-    `*PENGINGAT GADAI — ${g.no_sbg}*`,
+    `*PENGINGAT GADAI (${g.no_sbg}) — CARLOTECH FINANCE*`,
     `Yth. ${g.nasabah},`,
     `Barang: ${g.nama_barang}`,
     `Jatuh tempo: ${tgl(g.jatuh_tempo)}`,
@@ -527,22 +530,22 @@ function bukaWaGadai(g){
 /* ---------- Cetak Thermal ---------- */
 const baris=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
 function cetak(html){$('#cetak').innerHTML=html;window.print()}
-const sbgHtml=g=>`<h3>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p>`;
-const strukHtml=(g,x,u)=>`<h3>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}`;
+const sbgHtml=g=>`<h3>CARLOTECH FINANCE<br>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p><p style="text-align:center;margin-top:10px">CarloTech Finance · finance.carlotech.my.id</p>`;
+const strukHtml=(g,x,u)=>`<h3>CARLOTECH FINANCE<br>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}<p style="text-align:center;margin-top:12px">CarloTech Finance · finance.carlotech.my.id</p>`;
 
-/* ---------- Kas & Sinkron SIMPIN ---------- */
+/* ---------- Kas & Sinkron Dana ---------- */
 function vKas(){
   const s=sesiBuka(), masuk=D.transaksi.filter(x=>x.arus_kas>0).reduce((a,x)=>a+x.arus_kas,0), keluar=D.transaksi.filter(x=>x.arus_kas<0).reduce((a,x)=>a-x.arus_kas,0);
   const totalSemua=Number(D.kas_tunai||0)+Number(D.kas_manual||0)+Number(D.kas_borderpay||0);
   app.innerHTML=`
   <div class="grid3">
     <div class="card" style="margin:0"><div class="mut">Laci Kasir Gadai</div><div class="big">${rp(D.kas_tunai)}</div><div class="mut">${s?'Kas buka sejak '+new Date(s.dibuka_at||s.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}):'Kas masih tutup'}</div></div>
-    <div class="card" style="margin:0"><div class="mut">Kas Manual SIMPIN</div><div class="big">${rp(D.kas_manual)}</div><div class="mut">Tunai / rekening operasional SIMPIN</div></div>
-    <div class="card" style="margin:0"><div class="mut">Saldo Borderpay SIMPIN</div><div class="big">${rp(D.kas_borderpay)}</div><div class="mut">Total gabungan: ${rp(totalSemua)}</div></div>
+    <div class="card" style="margin:0"><div class="mut">Kas Manual</div><div class="big">${rp(D.kas_manual)}</div><div class="mut">Tunai / rekening operasional CarloTech Finance</div></div>
+    <div class="card" style="margin:0"><div class="mut">Saldo Borderpay</div><div class="big">${rp(D.kas_borderpay)}</div><div class="mut">Total gabungan: ${rp(totalSemua)}</div></div>
   </div>
   <div class="grid"><div class="card"><h2>Laci kasir</h2><p class="mut">Saldo sistem saat ini: <b>${rp(D.kas_tunai)}</b></p>
    ${s?`<label>Hitungan uang fisik (Rp)</label><input id="fisik" inputmode="numeric"><label>Catatan</label><input id="cat"><div class="row"><button id="tk">Tutup kas</button></div>`:'<div class="row"><button id="bk">Buka kas</button></div>'}</div>
-  ${admin()?`<div class="card"><h2>Sinkron / pindah dana dengan SIMPIN</h2><p class="mut">Mencatat perpindahan kas antara Laci Gadai dan akun kas SIMPIN secara sinkron.</p><label>Arah perpindahan</label><select id="arah"><option value="ISI_MANUAL">Kas Manual SIMPIN → Laci Gadai</option><option value="SETOR_MANUAL">Laci Gadai → Kas Manual SIMPIN</option><option value="ISI">Borderpay SIMPIN → Laci Gadai</option><option value="SETOR">Laci Gadai → Borderpay SIMPIN</option><option value="MODAL">Tambah modal tunai ke Laci Gadai</option></select><label>Nominal (Rp)</label><input id="nom" inputmode="numeric"><div id="pd-info" class="mut" style="margin-top:6px"></div><div class="row"><button id="pd">Catat mutasi dana</button></div></div>`:''}</div>
+  ${admin()?`<div class="card"><h2>Sinkron / pindah dana CarloTech Finance</h2><p class="mut">Mencatat perpindahan kas antara Laci Gadai dan akun kas utama secara sinkron.</p><label>Arah perpindahan</label><select id="arah"><option value="ISI_MANUAL">Kas Manual → Laci Gadai</option><option value="SETOR_MANUAL">Laci Gadai → Kas Manual</option><option value="ISI">Borderpay → Laci Gadai</option><option value="SETOR">Laci Gadai → Borderpay</option><option value="MODAL">Tambah modal tunai ke Laci Gadai</option></select><label>Nominal (Rp)</label><input id="nom" inputmode="numeric"><div id="pd-info" class="mut" style="margin-top:6px"></div><div class="row"><button id="pd">Catat mutasi dana</button></div></div>`:''}</div>
   <div class="card"><h2>Transaksi hari ini</h2><p>Masuk <b>${rp(masuk)}</b> · Keluar <b>${rp(keluar)}</b> · Bersih <b>${rp(masuk-keluar)}</b></p><div class="tbl">${D.transaksi.length?`<table><tr><th>Jam</th><th>Jenis</th><th>Bukti</th><th>Arus kas</th></tr>${D.transaksi.map(x=>`<tr><td>${new Date(x.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.jenis)}</td><td>${esc(x.gadai?.no_sbg||'-')}<br><span class="mut">${esc(x.gadai?.nama_barang||'Mutasi / kas')}</span></td><td class="n">${x.arus_kas<0?'−':'+'}${rp(Math.abs(x.arus_kas))}</td></tr>`).join('')}</table>`:'<p class="mut">Belum ada transaksi.</p>'}</div></div>
   <div class="card"><h2>Riwayat tutup kas</h2><div class="tbl">${D.sesi.filter(x=>x.ditutup_at).length?`<table><tr><th>Ditutup</th><th>Sistem</th><th>Fisik</th><th>Selisih</th></tr>${D.sesi.filter(x=>x.ditutup_at).map(x=>`<tr><td>${new Date(x.ditutup_at).toLocaleString('id-ID')}<br><span class="mut">${esc(x.catatan)}</span></td><td class="n">${rp(x.saldo_sistem)}</td><td class="n">${rp(x.saldo_fisik)}</td><td class="n">${rp(x.saldo_fisik-x.saldo_sistem)}</td></tr>`).join('')}</table>`:'<p class="mut">Belum ada riwayat tutup kas.</p>'}</div></div>`;
   if($('#bk'))$('#bk').onclick=()=>jalan(async()=>{await api('buka_kas');await muat();toast('Kas dibuka')});
@@ -551,7 +554,7 @@ function vKas(){
   if($('#pd')){
     const infoArah=()=>{
       const a=$('#arah').value;
-      const sumber={ISI_MANUAL:`Saldo Kas Manual SIMPIN: ${rp(D.kas_manual)}`,ISI:`Saldo Borderpay SIMPIN: ${rp(D.kas_borderpay)}`,SETOR:`Saldo Laci Gadai: ${rp(D.kas_tunai)}`,SETOR_MANUAL:`Saldo Laci Gadai: ${rp(D.kas_tunai)}`,MODAL:'Menambah modal kas ke Laci Gadai'}[a]||'';
+      const sumber={ISI_MANUAL:`Saldo Kas Manual: ${rp(D.kas_manual)}`,ISI:`Saldo Borderpay: ${rp(D.kas_borderpay)}`,SETOR:`Saldo Laci Gadai: ${rp(D.kas_tunai)}`,SETOR_MANUAL:`Saldo Laci Gadai: ${rp(D.kas_tunai)}`,MODAL:'Menambah modal kas ke Laci Gadai'}[a]||'';
       $('#pd-info').textContent=sumber;
     };
     $('#arah').onchange=infoArah;infoArah();
@@ -559,8 +562,8 @@ function vKas(){
     $('#pd').onclick=()=>jalan(async()=>{
       const arah=$('#arah').value, nominal=num($('#nom').value);
       if(!nominal||nominal<=0)throw new Error('Isi nominal yang valid');
-      if(arah==='ISI_MANUAL'&&nominal>Number(D.kas_manual||0))throw new Error('Nominal melebihi saldo Kas Manual SIMPIN');
-      if(arah==='ISI'&&nominal>Number(D.kas_borderpay||0))throw new Error('Nominal melebihi saldo Borderpay SIMPIN');
+      if(arah==='ISI_MANUAL'&&nominal>Number(D.kas_manual||0))throw new Error('Nominal melebihi saldo Kas Manual');
+      if(arah==='ISI'&&nominal>Number(D.kas_borderpay||0))throw new Error('Nominal melebihi saldo Borderpay');
       if(['SETOR','SETOR_MANUAL'].includes(arah)&&nominal>Number(D.kas_tunai||0))throw new Error('Nominal melebihi saldo Laci Gadai');
       if(!await tanya(`Catat mutasi dana ${rp(nominal)} (${$('#arah').selectedOptions[0].text})?`))return;
       const k='kas'+JSON.stringify({arah,nominal});await api('mutasi_kas',{arah,nominal,ref:refUntuk(k)});delete refs[k];await muat();toast('Mutasi dana tersinkron')

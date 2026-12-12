@@ -26,5 +26,5 @@ app.get('*', (_req, res) => {
 });
 
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`SIMPIN Admin listening on http://0.0.0.0:${PORT}`);
+  console.log(`CarloTech Finance listening on http://0.0.0.0:${PORT}`);
 });

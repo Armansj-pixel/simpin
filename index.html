@@ -3,7 +3,10 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>SIMPIN Admin</title>
+<title>CarloTech Finance · Panel Admin</title>
+<meta name="description" content="Panel admin pinjaman, kasir gadai, dan pembukuan CarloTech Finance (finance.carlotech.my.id)." />
+<meta property="og:title" content="CarloTech Finance · Panel Admin" />
+<meta property="og:description" content="Panel admin pinjaman, kasir gadai, dan pembukuan CarloTech Finance (finance.carlotech.my.id)." />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
@@ -35,7 +38,7 @@
 <!-- LOGIN -->
 <div id="login" class="min-h-screen flex items-center justify-center p-4">
   <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3">
-    <div class="flex items-center justify-between"><h1 class="font-bold text-white">SIMPIN Admin</h1>
+    <div class="flex items-center justify-between"><div><h1 class="font-bold text-white">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div>
       <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a><button type="button" class="btn" onclick="openCfg()">Koneksi</button></div></div>
     <div id="conn" class="text-xs text-slate-400"></div>
     <input id="em" type="email" required placeholder="Email admin" class="inp" />
@@ -48,7 +51,7 @@
 <div id="app" class="hidden">
   <header class="sticky top-0 z-30 bg-[#0b0e14]/95 backdrop-blur border-b border-slate-800">
     <div class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
-      <b class="text-white">SIMPIN Admin</b>
+      <div class="flex items-baseline gap-2"><b class="text-white">CarloTech Finance</b><span class="text-[11px] text-slate-400 hidden md:inline">finance.carlotech.my.id</span></div>
       <nav id="nav" class="flex gap-1 text-xs overflow-x-auto"></nav>
       <div class="flex gap-2 items-center"><span id="who" class="text-xs text-slate-500 hidden sm:inline"></span>
         <button id="btn-notif" type="button" class="btn flex items-center gap-1.5" onclick="bukaNotifikasi()" title="Notifikasi pengajuan &amp; pencairan">
@@ -311,7 +314,7 @@ function vGadaiRingkasan(p) {
   <div class="card p-4 space-y-3">
     <div class="flex flex-wrap gap-2 justify-between items-center">
       <div><h3 class="font-bold text-white">Kasir Gadai · Sinkron Dana</h3>
-        <div class="text-xs text-slate-400">Status laci: ${gBuka ? '<span class="text-emerald-400 font-semibold">Kas buka</span>' : '<span class="text-amber-300 font-semibold">Kas tutup</span>'} · Total dana gabungan (SIMPIN + Laci Gadai): <span class="mono text-white">${rp(totalGabungan)}</span></div>
+        <div class="text-xs text-slate-400">Status laci: ${gBuka ? '<span class="text-emerald-400 font-semibold">Kas buka</span>' : '<span class="text-amber-300 font-semibold">Kas tutup</span>'} · Total dana gabungan (CarloTech Finance + Laci Gadai): <span class="mono text-white">${rp(totalGabungan)}</span></div>
       </div>
       <div class="flex flex-wrap gap-2">
         <button class="btn btn-p" onclick="formMutasiGadai()">Pindah dana ↔ Laci Gadai</button>
@@ -329,18 +332,18 @@ function vGadaiRingkasan(p) {
 
 function formMutasiGadai() {
   if (!G) return;
-  modal(`<h3 class="font-bold text-white">Pindah dana SIMPIN ↔ Laci Gadai</h3>
+  modal(`<h3 class="font-bold text-white">Pindah dana CarloTech Finance ↔ Laci Gadai</h3>
     <div class="text-xs text-slate-400 space-y-1 bg-[#0b0e14] border border-slate-800 rounded p-2.5">
       <div>Laci Gadai: <b class="mono text-emerald-400">${rp(G.kas_tunai)}</b></div>
-      <div>Kas Manual SIMPIN: <b class="mono text-white">${rp(G.kas_manual)}</b></div>
-      <div>Borderpay SIMPIN: <b class="mono text-white">${rp(G.kas_borderpay)}</b></div>
+      <div>Kas Manual: <b class="mono text-white">${rp(G.kas_manual)}</b></div>
+      <div>Kas Borderpay: <b class="mono text-white">${rp(G.kas_borderpay)}</b></div>
     </div>
     <label class="text-xs text-slate-400">Arah perpindahan</label>
     <select id="mg-arah" class="inp">
-      <option value="ISI_MANUAL">Kas Manual SIMPIN → Laci Gadai</option>
-      <option value="SETOR_MANUAL">Laci Gadai → Kas Manual SIMPIN</option>
-      <option value="ISI">Borderpay SIMPIN → Laci Gadai</option>
-      <option value="SETOR">Laci Gadai → Borderpay SIMPIN</option>
+      <option value="ISI_MANUAL">Kas Manual → Laci Gadai</option>
+      <option value="SETOR_MANUAL">Laci Gadai → Kas Manual</option>
+      <option value="ISI">Borderpay → Laci Gadai</option>
+      <option value="SETOR">Laci Gadai → Borderpay</option>
       <option value="MODAL">Tambah modal tunai ke Laci Gadai</option>
     </select>
     <input id="mg-nom" type="number" min="1000" step="1000" class="inp mono" placeholder="Nominal (Rp)" />
@@ -351,11 +354,11 @@ function formMutasiGadai() {
 async function kirimMutasiGadai() {
   const arah = $('mg-arah').value, nominal = Number($('mg-nom').value), ref = $('mg-ref').value.trim();
   if (!Number.isSafeInteger(nominal) || nominal <= 0) return toast('Masukkan nominal bulat yang valid.', 'error');
-  if (arah === 'ISI_MANUAL' && nominal > Number(G?.kas_manual || 0)) return toast('Nominal melebihi saldo Kas Manual SIMPIN.', 'error');
-  if (arah === 'ISI' && nominal > Number(G?.kas_borderpay || 0)) return toast('Nominal melebihi saldo Borderpay SIMPIN.', 'error');
+  if (arah === 'ISI_MANUAL' && nominal > Number(G?.kas_manual || 0)) return toast('Nominal melebihi saldo Kas Manual.', 'error');
+  if (arah === 'ISI' && nominal > Number(G?.kas_borderpay || 0)) return toast('Nominal melebihi saldo Kas Borderpay.', 'error');
   if (['SETOR', 'SETOR_MANUAL'].includes(arah) && nominal > Number(G?.kas_tunai || 0)) return toast('Nominal melebihi saldo Laci Gadai.', 'error');
   closeModal();
-  await act('simpin-gadai', { action: 'mutasi_kas', arah, nominal, ref: ref || crypto.randomUUID() }, 'Mutasi dana SIMPIN ↔ Laci Gadai tersinkron');
+  await act('simpin-gadai', { action: 'mutasi_kas', arah, nominal, ref: ref || crypto.randomUUID() }, 'Mutasi dana CarloTech Finance ↔ Laci Gadai tersinkron');
 }
 
 function formModal() {
@@ -609,7 +612,7 @@ async function linkBayar(id) {
   const hp = pm?.no_hp || l?.peminjam?.no_hp || '';
   const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
   const pesan = [
-    `*TAGIHAN ANGSURAN SIMPIN*`,
+    `*TAGIHAN ANGSURAN — CARLOTECH FINANCE*`,
     `Nama: ${nama}`,
     a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : '',
     a ? `Jatuh tempo: ${a.jatuh_tempo}` : '',
@@ -666,7 +669,7 @@ function bukaKwitansiModal(d) {
   modal(`<div id="kwitansi-card" class="bg-white text-slate-900 rounded-xl p-5 space-y-3 border border-slate-200">
       <div class="flex items-start justify-between gap-2 border-b border-dashed border-slate-300 pb-3">
         <div>
-          <div class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">SIMPIN · Bukti Transaksi</div>
+          <div class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">CarloTech Finance · Bukti Transaksi</div>
           <div class="text-base font-extrabold text-slate-900">${esc(d.judul)}</div>
         </div>
         <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${statusOk ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-amber-50 text-amber-700 border-amber-300'}">${esc(d.status)}</span>
@@ -684,7 +687,7 @@ function bukaKwitansiModal(d) {
         </div>
       </div>
       ${d.catatan ? `<div class="text-[11px] text-slate-500">${esc(d.catatan)}</div>` : ''}
-      <div class="text-[10px] text-slate-400 text-center pt-1 border-t border-slate-100">Dokumen ini diterbitkan otomatis oleh sistem SIMPIN</div>
+      <div class="text-[10px] text-slate-400 text-center pt-1 border-t border-slate-100">Dokumen ini diterbitkan otomatis oleh CarloTech Finance (finance.carlotech.my.id)</div>
     </div>
     <div class="space-y-2 pt-1">
       <label class="text-xs text-slate-400">Pesan untuk dibagikan ke WhatsApp ${d.noHp ? '(' + esc(d.noHp) + ')' : '(pilih kontak di WA)'}</label>
@@ -721,7 +724,7 @@ function unduhKwitansiPng() {
 
   let y = 34;
   ctx.fillStyle = '#64748b'; ctx.font = 'bold 11px Inter, system-ui, sans-serif';
-  ctx.fillText('SIMPIN · BUKTI TRANSAKSI', pad, y);
+  ctx.fillText('CARLOTECH FINANCE · BUKTI TRANSAKSI', pad, y);
   y += 22;
   ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Inter, system-ui, sans-serif';
   ctx.fillText(d.judul, pad, y);
@@ -770,14 +773,14 @@ function unduhKwitansiPng() {
     y += 24;
   }
   ctx.fillStyle = '#94a3b8'; ctx.font = '10px Inter, system-ui, sans-serif';
-  ctx.fillText('Dokumen ini diterbitkan otomatis oleh sistem SIMPIN', pad, y);
+  ctx.fillText('Dokumen ini diterbitkan otomatis oleh CarloTech Finance (finance.carlotech.my.id)', pad, y);
 
   c.toBlob((blob) => {
     if (!blob) return toast('Gagal membuat gambar kwitansi.', 'error');
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `kwitansi-${String(d.ref || 'simpin').replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
+    a.download = `kwitansi-${String(d.ref || 'carlotech-finance').replace(/[^a-zA-Z0-9_-]/g, '_')}.png`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     toast('Gambar kwitansi diunduh', 'ok');
@@ -806,7 +809,7 @@ function bukaKwitansiPayout(payoutId) {
     ...(Number(po.biaya_aktual || po.fee || 0) > 0 ? [['Biaya Transfer', rp(po.biaya_aktual || po.fee)]] : []),
   ];
   const waText = [
-    `*KWITANSI ${jenis.toUpperCase()} — SIMPIN*`,
+    `*KWITANSI ${jenis.toUpperCase()} — CARLOTECH FINANCE*`,
     `No. Ref: ${po.ref || po.id}`,
     `Tanggal: ${tanggal}`,
     `Nama: ${nama}`,
@@ -848,7 +851,7 @@ function bukaRingkasanWa(pinjamanId) {
     ...(next ? [['Tagihan Berikutnya', `#${next.ke} · ${next.jatuh_tempo} (${rp(next.total)})`]] : []),
   ];
   const waText = [
-    `*RINGKASAN PINJAMAN — SIMPIN*`,
+    `*RINGKASAN PINJAMAN — CARLOTECH FINANCE*`,
     `Nama: ${nama}`,
     `Produk: ${l.produk_kode} (${l.tenor} bln)`,
     `Pokok: ${rp(l.pokok)}`,
@@ -888,9 +891,9 @@ async function ingatkanTagihanWa(angsuranId) {
     payErr = e?.message || 'Link bayar belum tersedia';
   }
   const pesan = [
-    `*PENGINGAT ANGSURAN SIMPIN*`,
+    `*PENGINGAT ANGSURAN — CARLOTECH FINANCE*`,
     `Yth. ${nama},`,
-    a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : `Tagihan angsuran (${q?.jenis_pengingat || 'SIMPIN'})`,
+    a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : `Tagihan angsuran (${q?.jenis_pengingat || 'CarloTech Finance'})`,
     `Jatuh tempo: ${jatuhTempo}`,
     denda > 0 ? `Denda keterlambatan: ${rp(denda)}` : '',
     `*Total tagihan: ${rp(totalTagihan)}*`,
@@ -925,7 +928,7 @@ function bukaKwitansiJurnal(idx) {
     r.debit > 0 ? `D ${rp(r.debit)}` : `K ${rp(r.kredit)}`,
   ]);
   const waText = [
-    `*BUKTI JURNAL — SIMPIN*`,
+    `*BUKTI JURNAL — CARLOTECH FINANCE*`,
     `Ref: ${ref}`,
     `Tanggal: ${tanggal}`,
     `Keterangan: ${ket}`,
