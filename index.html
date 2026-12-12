@@ -77,7 +77,7 @@ const WARNA = { AKTIF:'ok', LUNAS:'ok', BERHASIL:'ok', TERKIRIM:'ok', DISETUJUI:
 const tag = (s) => `<span class="tag ${WARNA[s] ?? ''}">${esc(s)}</span>`;
 
 // ---------- koneksi ----------
-let sb = null, S = null, G = null, tab = 'ringkasan', simTimer = null;
+let sb = null, S = null, G = null, tab = 'ringkasan', simTimer = null, pinjFilter = 'semua', pinjCari = '';
 // Bawaan: project simpin. Hanya URL + anon key (publik, dilindungi RLS dan peran admin).
 const DEFAULT_CFG = {
   url: 'https://pdqajttcffdqbdjycxfj.supabase.co',
@@ -415,9 +415,34 @@ function tolak(id, a) {
 
 // ----- Pinjaman -----
 function vPinjaman() {
-  const list = S.pinjaman.filter((l) => !['DIAJUKAN', 'DISURVEI', 'DISETUJUI'].includes(l.status));
+  const base = S.pinjaman.filter((l) => !['DIAJUKAN', 'DISURVEI', 'DISETUJUI'].includes(l.status));
+  const jmlBatal = base.filter((l) => ['DIBATALKAN', 'DITOLAK'].includes(l.status)).length;
+  const jmlMenunggu = base.filter((l) => l.status === 'MENUNGGU_PENCAIRAN').length;
+  const jmlAktif = base.filter((l) => ['AKTIF', 'TUNGGAKAN', 'MACET'].includes(l.status)).length;
+  const jmlLunas = base.filter((l) => l.status === 'LUNAS').length;
+  const q = pinjCari.trim().toLowerCase();
+  const list = base.filter((l) => {
+    const matchStatus = pinjFilter === 'semua' ? !['DIBATALKAN', 'DITOLAK'].includes(l.status)
+      : pinjFilter === 'menunggu' ? l.status === 'MENUNGGU_PENCAIRAN'
+      : pinjFilter === 'aktif' ? ['AKTIF', 'TUNGGAKAN', 'MACET'].includes(l.status)
+      : pinjFilter === 'lunas' ? l.status === 'LUNAS'
+      : ['DIBATALKAN', 'DITOLAK'].includes(l.status);
+    if (!matchStatus) return false;
+    if (!q) return true;
+    return `${l.peminjam?.nama || ''} ${l.produk_kode || ''} ${l.status || ''}`.toLowerCase().includes(q);
+  });
   const rek = (pid) => S.peminjam.find((p) => p.id === pid)?.rekening || [];
-  return `<h2 class="font-bold text-white">Pinjaman, pencairan, dan angsuran</h2>` + (list.length ? list.map((l) => {
+  return `<div class="flex flex-wrap gap-2 justify-between items-center"><h2 class="font-bold text-white">Pinjaman, pencairan, dan angsuran</h2>
+    <div class="flex flex-wrap gap-2 items-center">
+      <input id="p-cari" class="inp" style="width:190px" placeholder="Cari peminjam / produk" value="${esc(pinjCari)}" oninput="pinjCari=this.value;render();setTimeout(()=>{const e=$('p-cari');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},0)" />
+      <select class="inp" style="width:auto" onchange="pinjFilter=this.value;render()">
+        <option value="semua" ${pinjFilter === 'semua' ? 'selected' : ''}>Aktif &amp; Lunas (sembunyikan batal)</option>
+        <option value="menunggu" ${pinjFilter === 'menunggu' ? 'selected' : ''}>Menunggu pencairan (${jmlMenunggu})</option>
+        <option value="aktif" ${pinjFilter === 'aktif' ? 'selected' : ''}>Berjalan / Tunggakan (${jmlAktif})</option>
+        <option value="lunas" ${pinjFilter === 'lunas' ? 'selected' : ''}>Lunas (${jmlLunas})</option>
+        <option value="batal" ${pinjFilter === 'batal' ? 'selected' : ''}>Dibatalkan / Ditolak (${jmlBatal})</option>
+      </select>
+    </div></div>` + (list.length ? list.map((l) => {
     const po = S.payout.filter((x) => x.pinjaman_id === l.id);
     const angs = S.angsuran_belum_lunas.filter((a) => a.pinjaman_id === l.id);
     const poPinj = po.find((x) => x.jenis === 'PENCAIRAN_PINJAMAN' && !['GAGAL', 'DIBATALKAN'].includes(x.status));

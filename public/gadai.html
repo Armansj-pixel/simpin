@@ -347,6 +347,7 @@ function vKasir(){
   const aktifAll=D.gadai.filter(x=>x.status==='AKTIF');
   const tenggang=aktifAll.filter(x=>!x.tagihan.siap_lelang&&hariIni()>x.jatuh_tempo).length;
   const lelang=aktifAll.filter(x=>x.tagihan.siap_lelang).length;
+  const batalCnt=D.gadai.filter(x=>['BATAL','DIBATALKAN'].includes(x.status)).length;
   const totalPokok=aktifAll.reduce((s,x)=>s+Number(x.tagihan?.pokok??x.pokok??0),0);
   app.innerHTML=`<div id="detail"></div>
   <div class="stats">
@@ -356,10 +357,10 @@ function vKasir(){
     <div class="stat"><span>Total pokok tergadai</span><b>${rp(totalPokok)}</b></div>
   </div>
   <div class="card"><div class="grid" style="margin-bottom:8px"><input id="cari" placeholder="Cari no. bukti, nama, HP, IMEI, barang" value="${esc(cari)}">
-   <select id="saring"><option value="aktif">Masih tergadai (${aktifAll.length})</option><option value="tempo">Jatuh tempo ≤ 7 hari / lewat</option><option value="lelang">Siap lelang (${lelang})</option><option value="selesai">Selesai</option></select></div><div class="tbl" id="daftar"></div></div>`;
+   <select id="saring"><option value="aktif">Masih tergadai (${aktifAll.length})</option><option value="tempo">Jatuh tempo ≤ 7 hari / lewat</option><option value="lelang">Siap lelang (${lelang})</option><option value="selesai">Selesai (tebus / lelang)</option><option value="batal">Dibatalkan (${batalCnt})</option></select></div><div class="tbl" id="daftar"></div></div>`;
   $('#saring').value=saring;
   const daftar=()=>{const q=cari.toLowerCase(), batas=new Date(Date.now()+7*3600e3+7*864e5).toISOString().slice(0,10);
-    const l=D.gadai.filter(x=>(saring==='selesai'?x.status!=='AKTIF':x.status==='AKTIF')&&(saring!=='tempo'||x.jatuh_tempo<=batas)&&(saring!=='lelang'||x.tagihan.siap_lelang)&&[x.no_sbg,x.nasabah,x.no_hp,x.nomor_seri,x.nama_barang].join(' ').toLowerCase().includes(q));
+    const l=D.gadai.filter(x=>(saring==='batal'?['BATAL','DIBATALKAN'].includes(x.status):saring==='selesai'?(x.status!=='AKTIF'&&!['BATAL','DIBATALKAN'].includes(x.status)):x.status==='AKTIF')&&(saring!=='tempo'||x.jatuh_tempo<=batas)&&(saring!=='lelang'||x.tagihan.siap_lelang)&&[x.no_sbg,x.nasabah,x.no_hp,x.nomor_seri,x.nama_barang].join(' ').toLowerCase().includes(q));
     $('#daftar').innerHTML=l.length?`<table><tr><th>Bukti</th><th>Nasabah</th><th>Barang</th><th>Jatuh tempo</th><th>Tebus hari ini</th></tr>${l.map(x=>{const ds=infoDiskonSewa(x);return `<tr class="klik" tabindex="0" data-id="${x.id}"><td>${esc(x.no_sbg)}<br>${status(x)}</td><td>${esc(x.nasabah)}<br><span class="mut">${esc(x.no_hp)}</span></td><td>${esc(x.nama_barang)}<br><span class="mut">${esc(x.nomor_seri)}</span></td><td>${tgl(x.jatuh_tempo)}</td><td class="n">${x.status==='AKTIF'?rp(ds.tebus)+(ds.eligible?`<br><span class="mut">Diskon sewa 50% (hr ke-${ds.hari})</span>`:''):'-'}</td></tr>`}).join('')}</table>`:'<p class="mut">Tidak ada data.</p>'};
   $('#cari').oninput=e=>{cari=e.target.value;daftar()};
   $('#saring').onchange=e=>{saring=e.target.value;daftar()};
