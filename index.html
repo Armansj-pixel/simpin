@@ -8,8 +8,14 @@
 <meta property="og:title" content="CarloTech Finance · Panel Admin" />
 <meta property="og:description" content="Panel admin pinjaman, kasir gadai, dan pembukuan CarloTech Finance (finance.carlotech.my.id)." />
 <meta property="og:image" content="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
-<link rel="icon" type="image/jpeg" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
-<link rel="apple-touch-icon" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<meta name="theme-color" content="#0b0e14" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="CarloTech" />
+<link rel="manifest" href="/manifest.webmanifest" />
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
@@ -47,7 +53,7 @@
 <div id="login" class="min-h-[100dvh] flex items-center justify-center p-4 overflow-y-auto">
   <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3 my-auto">
     <div class="flex items-center justify-between gap-2 flex-wrap"><div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg border border-slate-700 object-cover shrink-0" /><div><h1 class="font-bold text-white leading-tight">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div></div>
-      <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a></div></div>
+      <div class="flex gap-2"><button id="btn-install-login" type="button" class="btn btn-p hidden" onclick="pasangPwa()">Install App</button><a href="/gadai.html" class="btn">Kasir Gadai</a></div></div>
     <div id="conn" class="text-xs text-slate-400"></div>
     <input id="em" type="email" required placeholder="Email admin" class="inp" />
     <input id="pw" type="password" required placeholder="Password" class="inp" />
@@ -66,7 +72,7 @@
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span id="notif-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950 mono leading-none">0</span>
         </button>
-        <a href="/gadai.html" class="btn">Kasir Gadai</a><button class="btn" onclick="load()">Muat ulang</button><button class="btn" onclick="logout()">Keluar</button></div>
+        <button id="btn-install-app" type="button" class="btn btn-p hidden" onclick="pasangPwa()">Install App</button><a href="/gadai.html" class="btn">Kasir Gadai</a><button class="btn" onclick="load()">Muat ulang</button><button class="btn" onclick="logout()">Keluar</button></div>
     </div>
   </header>
   <main id="main" class="max-w-7xl mx-auto p-3 sm:p-4 space-y-4 min-w-0"></main>
@@ -76,6 +82,7 @@
 <div id="modal" onclick="if(event.target===this)closeModal()" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
   <div class="card w-full max-w-lg max-h-[90dvh] overflow-y-auto my-auto shadow-2xl"><div id="modal-body" class="p-4 sm:p-5 space-y-3 text-sm"></div></div>
 </div>
+<div id="offline-bar" class="hidden fixed bottom-3 left-3 z-50 px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs font-bold shadow-lg flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-slate-950 animate-pulse"></span>Mode Offline — Koneksi internet terputus</div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1043,6 +1050,54 @@ init();
     $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.';
   }
 })();
+// ---------- PWA Install, Offline Indicator & Service Worker ----------
+let _pwaPrompt = null;
+const _isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const _isIOS = () => {
+  const ua = navigator.userAgent.toLowerCase();
+  return /iphone|ipad|ipod/.test(ua) || (/macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+};
+function syncPwaUi() {
+  const show = !_isStandalone() && (Boolean(_pwaPrompt) || _isIOS());
+  ['btn-install-login', 'btn-install-app'].forEach((id) => {
+    const el = $(id);
+    if (!el) return;
+    el.classList.toggle('hidden', !show);
+    if (show && !_pwaPrompt && _isIOS()) el.textContent = 'Install iPad/iOS';
+    else el.textContent = 'Install App';
+  });
+}
+async function pasangPwa() {
+  if (_pwaPrompt) {
+    _pwaPrompt.prompt();
+    const { outcome } = await _pwaPrompt.userChoice.catch(() => ({ outcome: 'dismissed' }));
+    if (outcome === 'accepted') { _pwaPrompt = null; syncPwaUi(); }
+    return;
+  }
+  if (_isIOS()) {
+    modal(`<h3 class="font-bold text-white">Install di iPad / iPhone</h3>
+      <p class="text-xs text-slate-300 leading-relaxed">Untuk membuka <b>CarloTech Finance</b> layar penuh di tablet/HP Apple:</p>
+      <ol class="text-xs text-slate-300 space-y-1.5 list-decimal pl-4">
+        <li>Ketuk tombol <b>Bagikan (Share)</b> di bilah atas/bawah Safari.</li>
+        <li>Gulir lalu ketuk <b>Tambah ke Layar Utama (Add to Home Screen)</b>.</li>
+        <li>Ketuk <b>Tambah (Add)</b> di kanan atas.</li>
+      </ol>
+      <div class="flex justify-end"><button class="btn btn-p" onclick="closeModal()">Mengerti</button></div>`);
+  }
+}
+function syncOnlineBar() {
+  const bar = $('offline-bar');
+  if (bar) bar.classList.toggle('hidden', navigator.onLine !== false);
+}
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); _pwaPrompt = e; syncPwaUi(); });
+window.addEventListener('appinstalled', () => { _pwaPrompt = null; syncPwaUi(); toast('Aplikasi CarloTech Finance terpasang', 'ok'); });
+window.addEventListener('online', () => { syncOnlineBar(); toast('Kembali online', 'ok'); });
+window.addEventListener('offline', syncOnlineBar);
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
+syncPwaUi();
+syncOnlineBar();
 </script>
 </body>
 </html>

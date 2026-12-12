@@ -7,8 +7,14 @@
 <meta property="og:title" content="Kasir Gadai · CarloTech Finance" />
 <meta property="og:description" content="Kasir Gadai CarloTech Finance — taksiran barang, Surat Bukti Gadai, penebusan, dan perpanjangan (finance.carlotech.my.id)." />
 <meta property="og:image" content="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
-<link rel="icon" type="image/jpeg" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
-<link rel="apple-touch-icon" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<meta name="theme-color" content="#14594a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="CarloTech">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#16211d;--mut:#5d6b65;--line:#d9ded9;--pri:#14594a;--warn:#9a5b00;--bad:#a52a20}
 *{box-sizing:border-box}
@@ -53,10 +59,11 @@ label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
 </style>
 </head>
 <body>
-<header><div class="hdr-brand"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.28);flex-shrink:0"><b>Kasir Gadai · CarloTech Finance</b></div><span id="info"></span><div class="hdr-act"><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></div></header>
+<header><div class="hdr-brand"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.28);flex-shrink:0"><b>Kasir Gadai · CarloTech Finance</b></div><span id="info"></span><div class="hdr-act"><button class="sec" id="btn-install-app" hidden>Install App</button><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></div></header>
 <nav id="nav" hidden></nav>
 <main id="app"></main>
 <div id="toast" role="status"></div>
+<div id="offline-bar" hidden style="position:fixed;bottom:14px;left:14px;z-index:25;background:var(--warn);color:#fff;padding:8px 12px;border-radius:8px;font-size:12.5px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,.2)">Mode Offline — Koneksi internet terputus</div>
 <div id="dlg"><div class="card" id="dlg-box"></div></div>
 <div id="cetak"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
@@ -644,6 +651,36 @@ $('#keluar').onclick=()=>jalan(async()=>{try{await sb.auth.signOut()}catch{}D=nu
     toast('Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.',true);
   }
 })();
+let _pwaPrompt=null;
+const _isStandalone=()=>window.matchMedia('(display-mode: standalone)').matches||window.navigator.standalone===true;
+const _isIOS=()=>{const ua=navigator.userAgent.toLowerCase();return /iphone|ipad|ipod/.test(ua)||(/macintosh/.test(ua)&&navigator.maxTouchPoints>1)};
+function syncPwaUi(){
+  const btn=$('#btn-install-app');if(!btn)return;
+  const show=!_isStandalone()&&(Boolean(_pwaPrompt)||_isIOS());
+  btn.hidden=!show;
+  btn.textContent=(show&&!_pwaPrompt&&_isIOS())?'Install iPad/iOS':'Install App';
+}
+$('#btn-install-app').onclick=async()=>{
+  if(_pwaPrompt){
+    _pwaPrompt.prompt();
+    const {outcome}=await _pwaPrompt.userChoice.catch(()=>({outcome:'dismissed'}));
+    if(outcome==='accepted'){_pwaPrompt=null;syncPwaUi()}
+    return;
+  }
+  if(_isIOS()){
+    $('#dlg-box').innerHTML=`<h2>Install di iPad / iPhone</h2><p>Untuk membuka <b>Kasir Gadai · CarloTech Finance</b> layar penuh di tablet/HP Apple:</p><ol style="padding-left:18px;line-height:1.6"><li>Ketuk tombol <b>Bagikan (Share)</b> di bilah Safari.</li><li>Pilih <b>Tambah ke Layar Utama (Add to Home Screen)</b>.</li><li>Ketuk <b>Tambah (Add)</b> di kanan atas.</li></ol><div class="row" style="justify-content:flex-end"><button id="ios-ok">Mengerti</button></div>`;
+    $('#dlg').classList.add('on');
+    $('#ios-ok').onclick=tutupDlg;
+  }
+};
+const syncOnlineBar=()=>{$('#offline-bar').hidden=navigator.onLine!==false};
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();_pwaPrompt=e;syncPwaUi()});
+window.addEventListener('appinstalled',()=>{_pwaPrompt=null;syncPwaUi();toast('Aplikasi terpasang')});
+window.addEventListener('online',()=>{syncOnlineBar();toast('Kembali online')});
+window.addEventListener('offline',syncOnlineBar);
+if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{})})}
+syncPwaUi();
+syncOnlineBar();
 </script>
 </body>
 </html>
