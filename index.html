@@ -13,20 +13,25 @@
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
-  body{background:#0b0e14;color:#e2e8f0;font-family:Inter,system-ui,sans-serif}
+  html,body{max-width:100%;overflow-x:clip;-webkit-overflow-scrolling:touch}
+  body{background:#0b0e14;color:#e2e8f0;font-family:Inter,system-ui,sans-serif;min-height:100dvh;touch-action:manipulation}
   .mono{font-family:ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
-  .card{background:#121722;border:1px solid #1f2735;border-radius:12px}
-  .inp{width:100%;background:#0b0e14;border:1px solid #2a3446;border-radius:8px;padding:8px 10px;font-size:13px;color:#fff}
+  .card{background:#121722;border:1px solid #1f2735;border-radius:12px;min-width:0}
+  .inp{width:100%;max-width:100%;background:#0b0e14;border:1px solid #2a3446;border-radius:8px;padding:8px 10px;font-size:13px;color:#fff}
   .inp:focus{outline:none;border-color:#f59e0b}
-  .btn{padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;background:#1b2332;border:1px solid #2a3446;color:#e2e8f0}
+  .btn{padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;background:#1b2332;border:1px solid #2a3446;color:#e2e8f0;cursor:pointer;white-space:nowrap;touch-action:manipulation;min-height:34px;display:inline-flex;align-items:center;justify-content:center;gap:4px;transition:transform .12s ease,background-color .15s ease,border-color .15s ease}
   .btn:hover{background:#243044}
+  .btn:active:not(:disabled){transform:scale(.97)}
   .btn-p{background:#f59e0b;border-color:#f59e0b;color:#111}.btn-p:hover{background:#fbbf24}
   .btn-g{background:#059669;border-color:#059669;color:#fff}.btn-g:hover{background:#10b981}
   .btn-r{background:#7f1d1d;border-color:#991b1b;color:#fecaca}.btn-r:hover{background:#991b1b}
   .btn:disabled{opacity:.5;cursor:not-allowed}
-  th{font-size:11px;text-transform:uppercase;color:#94a3b8;text-align:left;padding:6px 8px;border-bottom:1px solid #1f2735}
+  th{font-size:11px;text-transform:uppercase;color:#94a3b8;text-align:left;padding:6px 8px;border-bottom:1px solid #1f2735;white-space:nowrap}
   td{padding:7px 8px;font-size:12px;border-bottom:1px solid #1a2130;vertical-align:top}
-  .tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid #334155;background:#1b2332}
+  .overflow-x-auto{-webkit-overflow-scrolling:touch;max-width:100%}
+  #nav::-webkit-scrollbar{height:4px}
+  #nav::-webkit-scrollbar-thumb{background:#2a3446;border-radius:999px}
+  .tag{display:inline-block;padding:1px 7px;border-radius:6px;font-size:10px;font-weight:700;border:1px solid #334155;background:#1b2332;white-space:nowrap}
   .ok{color:#34d399;border-color:#065f46}.warn{color:#fbbf24;border-color:#92400e}.bad{color:#f87171;border-color:#991b1b}.info{color:#60a5fa;border-color:#1e40af}
   @media print {
     body * { visibility: hidden !important; }
@@ -35,13 +40,13 @@
   }
 </style>
 </head>
-<body class="min-h-screen">
-<div id="toasts" class="fixed top-3 right-3 z-50 space-y-2 w-80"></div>
+<body class="min-h-[100dvh]">
+<div id="toasts" class="fixed top-3 right-3 z-50 space-y-2 w-80 max-w-[calc(100vw-24px)] pointer-events-none"></div>
 
 <!-- LOGIN -->
-<div id="login" class="min-h-screen flex items-center justify-center p-4">
-  <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3">
-    <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg border border-slate-700 object-cover shrink-0" /><div><h1 class="font-bold text-white leading-tight">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div></div>
+<div id="login" class="min-h-[100dvh] flex items-center justify-center p-4 overflow-y-auto">
+  <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3 my-auto">
+    <div class="flex items-center justify-between gap-2 flex-wrap"><div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg border border-slate-700 object-cover shrink-0" /><div><h1 class="font-bold text-white leading-tight">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div></div>
       <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a></div></div>
     <div id="conn" class="text-xs text-slate-400"></div>
     <input id="em" type="email" required placeholder="Email admin" class="inp" />
@@ -53,10 +58,10 @@
 <!-- APP -->
 <div id="app" class="hidden">
   <header class="sticky top-0 z-30 bg-[#0b0e14]/95 backdrop-blur border-b border-slate-800">
-    <div class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
-      <div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-8 h-8 rounded-lg border border-slate-700 object-cover shrink-0" /><div class="flex items-baseline gap-2"><b class="text-white">CarloTech Finance</b><span class="text-[11px] text-slate-400 hidden md:inline">finance.carlotech.my.id</span></div></div>
-      <nav id="nav" class="flex gap-1 text-xs overflow-x-auto"></nav>
-      <div class="flex gap-2 items-center"><span id="who" class="text-xs text-slate-500 hidden sm:inline"></span>
+    <div class="max-w-7xl mx-auto px-3 sm:px-4 py-2 flex items-center justify-between gap-2.5 flex-wrap">
+      <div class="flex items-center gap-2.5 shrink-0"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-8 h-8 rounded-lg border border-slate-700 object-cover shrink-0" /><div class="flex items-baseline gap-2"><b class="text-white">CarloTech Finance</b><span class="text-[11px] text-slate-400 hidden xl:inline">finance.carlotech.my.id</span></div></div>
+      <nav id="nav" class="order-3 xl:order-2 w-full xl:w-auto xl:flex-1 min-w-0 max-w-full flex gap-1.5 text-xs overflow-x-auto pb-1 xl:pb-0"></nav>
+      <div class="order-2 xl:order-3 flex gap-1.5 sm:gap-2 items-center shrink-0 flex-wrap"><span id="who" class="text-xs text-slate-500 hidden"></span>
         <button id="btn-notif" type="button" class="btn flex items-center gap-1.5" onclick="bukaNotifikasi()" title="Notifikasi pengajuan &amp; pencairan">
           <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span id="notif-badge" class="hidden px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-400 text-slate-950 mono leading-none">0</span>
@@ -64,12 +69,12 @@
         <a href="/gadai.html" class="btn">Kasir Gadai</a><button class="btn" onclick="load()">Muat ulang</button><button class="btn" onclick="logout()">Keluar</button></div>
     </div>
   </header>
-  <main id="main" class="max-w-7xl mx-auto p-4 space-y-4"></main>
+  <main id="main" class="max-w-7xl mx-auto p-3 sm:p-4 space-y-4 min-w-0"></main>
 </div>
 
 <!-- MODAL -->
-<div id="modal" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-4">
-  <div class="card w-full max-w-md max-h-[90vh] overflow-y-auto"><div id="modal-body" class="p-5 space-y-3 text-sm"></div></div>
+<div id="modal" onclick="if(event.target===this)closeModal()" class="hidden fixed inset-0 z-40 bg-black/70 flex items-center justify-center p-3 sm:p-4 overflow-y-auto overscroll-contain">
+  <div class="card w-full max-w-lg max-h-[90dvh] overflow-y-auto my-auto shadow-2xl"><div id="modal-body" class="p-4 sm:p-5 space-y-3 text-sm"></div></div>
 </div>
 
 <script>
@@ -79,7 +84,7 @@ const rp = (n) => 'Rp ' + Math.round(Number(n || 0)).toLocaleString('id-ID');
 const tgl = (d) => d ? String(d).slice(0, 10) : '-';
 function toast(m, t = 'info') {
   const e = document.createElement('div');
-  e.className = 'card px-3 py-2 text-xs ' + (t === 'error' ? 'border-red-700 text-red-300' : t === 'ok' ? 'border-emerald-700 text-emerald-300' : '');
+  e.className = 'card pointer-events-auto px-3 py-2 text-xs ' + (t === 'error' ? 'border-red-700 text-red-300' : t === 'ok' ? 'border-emerald-700 text-emerald-300' : '');
   e.textContent = m; $('toasts').appendChild(e); setTimeout(() => e.remove(), 5000);
 }
 const WARNA = { AKTIF:'ok', LUNAS:'ok', BERHASIL:'ok', TERKIRIM:'ok', DISETUJUI:'info', DISURVEI:'info', DIAJUKAN:'info', DIPROSES:'info',
@@ -137,6 +142,7 @@ function saveCfg() {
 let _onOk = null;
 function modal(html) { $('modal-body').innerHTML = html; $('modal').classList.remove('hidden'); }
 function closeModal() { _onOk = null; $('modal').classList.add('hidden'); }
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').classList.contains('hidden')) closeModal(); });
 function konfirmasi(msg, fn, btnClass = 'btn-p', btnLabel = 'Ya, lanjutkan') {
   _onOk = fn;
   modal(`<h3 class="font-bold text-white">Konfirmasi</h3>
@@ -290,14 +296,14 @@ function vRingkasan() {
     <div class="flex flex-wrap gap-2"><button class="btn btn-g" onclick="formModal()">Setor modal</button>
       <button class="btn" onclick="formTransferKas()">Transfer antar-kas</button>
       <button class="btn" onclick="act('simpin-admin',{action:'job_harian'},'Job harian selesai')">Jalankan job harian</button></div></div>
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
     ${card('Kas tersedia pencairan', p.kas_tersedia_pencairan, 'Borderpay: ' + rp(p.kas_saldo) + ' · Manual: ' + rp(kasManual), 'text-emerald-400')}
     ${card('Piutang pokok', p.piutang_pokok, 'Modal disetor: ' + rp(p.modal_disetor))}
     ${card('Titipan simpanan wajib', p.titipan, 'Terkunci: ' + rp(p.titipan_terkunci), 'text-amber-400')}
     ${card('Kuota kasbon tersisa', S.kuota_kasbon, 'Pendapatan tercatat: ' + rp(p.pendapatan), 'text-cyan-400')}
   </div>
   ${(Number(p.dana_tak_teralokasi) > 0 || Number(p.passthrough) > 0) ? `<div class="card p-3 text-xs text-amber-300">Perlu ditinjau: dana tak teralokasi ${rp(p.dana_tak_teralokasi)} (pembayaran ganda/tak cocok), clearing gateway ${rp(p.passthrough)}.</div>` : ''}
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+  <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
     <div class="card p-3">Pengajuan menunggu: <b class="text-white">${n(['DIAJUKAN', 'DISURVEI', 'DISETUJUI'])}</b></div>
     <div class="card p-3">Menunggu pencairan: <b class="text-white">${n(['MENUNGGU_PENCAIRAN'])}</b></div>
     <div class="card p-3">Pinjaman berjalan: <b class="text-white">${n(['AKTIF', 'TUNGGAKAN'])}</b></div>
@@ -324,7 +330,7 @@ function vGadaiRingkasan(p) {
         <a href="/gadai.html" class="btn">Buka Kasir Gadai</a>
       </div>
     </div>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
       <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Laci Kasir Gadai</div><div class="text-base font-bold mono text-emerald-400">${rp(G.kas_tunai)}</div></div>
       <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Gadai aktif</div><div class="text-base font-bold mono text-white">${gAktif.length} barang</div></div>
       <div class="p-3 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-400">Pokok gadai berjalan</div><div class="text-base font-bold mono text-white">${rp(gPokok)}</div></div>
@@ -417,15 +423,15 @@ function vPengajuan() {
   <div class="card overflow-x-auto ${antre.length ? 'border-amber-700/60' : ''}"><table class="w-full"><thead><tr><th>Peminjam</th><th>Produk</th><th class="text-right">Pokok</th><th class="text-right">Cair bersih</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
   ${antre.length ? antre.map((l) => `<tr><td><b class="text-white">${esc(l.peminjam?.nama)}</b>${l.top_up_dari_id ? ' <span class="tag info">TOP-UP</span>' : ''}</td><td>${l.produk_kode} · ${l.tenor} bln</td>
     <td class="text-right mono">${rp(l.pokok)}</td><td class="text-right mono">${rp(l.pencairan_bersih)}</td><td>${tag(l.status)}</td>
-    <td class="text-right space-x-1">
+    <td class="text-right"><div class="flex flex-wrap justify-end gap-1">
       ${l.status === 'DIAJUKAN' ? `<button class="btn" onclick="act('simpin-admin',{action:'survei',pinjaman_id:'${l.id}'},'Ditandai disurvei')">Tandai disurvei</button>` : ''}
       <button class="btn btn-g" onclick="setujui('${l.id}')">Setujui</button>
       <button class="btn btn-r" onclick="tolak('${l.id}','tolak')">Tolak</button>
-      <button class="btn" onclick="tolak('${l.id}','batalkan')">Batalkan</button></td></tr>`).join('')
+      <button class="btn" onclick="tolak('${l.id}','batalkan')">Batalkan</button></div></td></tr>`).join('')
     : '<tr><td colspan="6" class="text-slate-500">Tidak ada pengajuan berjalan.</td></tr>'}</tbody></table></div>
   <h2 class="font-bold text-white pt-2">Input pengajuan baru</h2>
-  <div class="grid lg:grid-cols-12 gap-4">
-    <form class="card p-4 lg:col-span-4 space-y-3" onsubmit="kirimPengajuan(event)">
+  <div class="grid md:grid-cols-12 gap-4 items-start">
+    <form class="card p-4 md:col-span-5 lg:col-span-4 space-y-3" onsubmit="kirimPengajuan(event)">
       <label class="text-xs text-slate-400">Peminjam</label>
       <select id="f-pm" class="inp" onchange="simulasi()">${pm.length ? pm.map((p) => `<option value="${p.id}">${esc(p.nama)} (tier ${p.tier})</option>`).join('') : '<option value="">Tambah peminjam dulu</option>'}</select>
       <label class="text-xs text-slate-400">Produk</label>
@@ -436,7 +442,7 @@ function vPengajuan() {
       <select id="f-tn" class="inp" onchange="simulasi()"></select>
       <button class="btn btn-p w-full py-2" id="f-go">Simpan pengajuan</button>
     </form>
-    <div id="sim" class="card p-4 lg:col-span-8 text-sm text-slate-400">Isi form untuk melihat rincian.</div>
+    <div id="sim" class="card p-4 md:col-span-7 lg:col-span-8 min-w-0 text-sm text-slate-400">Isi form untuk melihat rincian.</div>
   </div>`;
 }
 function ubahProduk() {
@@ -461,10 +467,10 @@ function simulasi() {
         ${s ? `<div class="mb-3 text-xs ${s.boleh ? 'text-emerald-300' : 'text-red-300'}">${s.boleh ? 'Memenuhi syarat' + (s.jenis === 'TOP_UP' ? ' (TOP-UP, pelunasan lama ' + rp(s.pelunasan_lama) + ' dipotong dari pencairan)' : '') : 'Belum bisa diajukan: ' + esc(s.alasan)}</div>` : ''}
         <div class="flex justify-between items-end mb-3"><div><div class="text-xs text-slate-400">Pencairan bersih</div><div class="text-2xl font-bold mono text-emerald-400">${rp(h.pencairan_bersih)}</div></div>
           <div class="text-right text-xs text-slate-400">Angsuran tetap<div class="mono text-white text-base">${rp(h.angsuran_tetap)}</div></div></div>
-        <div class="grid grid-cols-4 gap-2 text-xs mb-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
           ${[['Admin', h.admin_awal], ['Provisi', h.provisi], ['Biaya transfer', h.biaya_transfer], ['Total bunga', h.bunga_total]].map(([l, v]) => `<div class="p-2 rounded bg-[#0b0e14] border border-slate-800"><div class="text-slate-500">${l}</div><div class="mono">${rp(v)}</div></div>`).join('')}</div>
-        <table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo*</th><th class="text-right">Pokok</th><th class="text-right">Bunga</th><th class="text-right">Simp. wajib</th><th class="text-right">Total</th></tr></thead><tbody>
-        ${(r.jadwal || []).map((j) => `<tr><td>${j.ke}</td><td class="mono">${tgl(j.jatuh_tempo)}</td><td class="text-right mono">${rp(j.pokok)}</td><td class="text-right mono">${rp(j.bunga)}</td><td class="text-right mono">${rp(j.simpanan_wajib)}</td><td class="text-right mono font-semibold text-white">${rp(j.total)}</td></tr>`).join('')}</tbody></table>
+        <div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo*</th><th class="text-right">Pokok</th><th class="text-right">Bunga</th><th class="text-right">Simp. wajib</th><th class="text-right">Total</th></tr></thead><tbody>
+        ${(r.jadwal || []).map((j) => `<tr><td>${j.ke}</td><td class="mono">${tgl(j.jatuh_tempo)}</td><td class="text-right mono">${rp(j.pokok)}</td><td class="text-right mono">${rp(j.bunga)}</td><td class="text-right mono">${rp(j.simpanan_wajib)}</td><td class="text-right mono font-semibold text-white">${rp(j.total)}</td></tr>`).join('')}</tbody></table></div>
         <p class="text-[11px] text-slate-500 mt-2">*Tanggal contoh bila cair hari ini; jadwal final dibuat saat dana benar-benar cair. Denda keterlambatan: sekali, ${(S.produk.find((p) => p.kode === $('f-pr').value)?.denda_bps || 0) / 100}% dari pokok + bunga angsuran.</p>`;
     } catch (e) { if ($('sim')) $('sim').innerHTML = `<div class="text-red-300 text-xs">${esc(e.message)}</div>`; }
   }, 250);
@@ -513,8 +519,8 @@ function vPinjaman() {
     const angs = S.angsuran_belum_lunas.filter((a) => a.pinjaman_id === l.id);
     const poPinj = po.find((x) => x.jenis === 'PENCAIRAN_PINJAMAN' && !['GAGAL', 'DIBATALKAN'].includes(x.status));
     const poSimp = po.find((x) => x.jenis === 'PENCAIRAN_SIMPANAN' && !['GAGAL', 'DIBATALKAN'].includes(x.status));
-    const pilihSumber = `<select id="sb-${l.id}" class="inp" style="width:auto;display:inline-block"><option value="BORDERPAY">Borderpay</option><option value="MANUAL">Kas Manual (Tunai/Bank)</option></select>`;
-    const pilihRek = `<select id="rk-${l.id}" class="inp" style="width:auto;display:inline-block">${rek(l.peminjam_id).map((r) => `<option value="${r.id}">${esc(r.bank_code)} ${esc(r.account_number)} a.n. ${esc(r.account_name)}</option>`).join('') || '<option value="">Belum ada rekening (tunai)</option>'}</select>`;
+    const pilihSumber = `<select id="sb-${l.id}" class="inp w-full sm:w-auto max-w-full min-w-0"><option value="BORDERPAY">Borderpay</option><option value="MANUAL">Kas Manual (Tunai/Bank)</option></select>`;
+    const pilihRek = `<select id="rk-${l.id}" class="inp w-full sm:w-auto max-w-full min-w-0">${rek(l.peminjam_id).map((r) => `<option value="${r.id}">${esc(r.bank_code)} ${esc(r.account_number)} a.n. ${esc(r.account_name)}</option>`).join('') || '<option value="">Belum ada rekening (tunai)</option>'}</select>`;
     return `<div class="card p-4 space-y-3">
       <div class="flex flex-wrap justify-between gap-2"><div><b class="text-white">${esc(l.peminjam?.nama)}</b> ${tag(l.status)}
         <div class="text-xs text-slate-400 mt-1">${l.produk_kode} · ${l.tenor} bln · pokok <span class="mono text-white">${rp(l.pokok)}</span> · cair bersih <span class="mono text-emerald-400">${rp(l.pencairan_bersih)}</span>${l.titipan_status ? ' · simpanan ' + tag(l.titipan_status) : ''}</div></div>
@@ -531,7 +537,7 @@ function vPinjaman() {
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
-          <td class="text-right space-x-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="ingatkanTagihanWa('${a.id}')">WA + Link</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="kirimWa('${a.id}')">Kirim API</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>
+          <td class="text-right"><div class="flex flex-wrap justify-end gap-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="ingatkanTagihanWa('${a.id}')">WA + Link</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="kirimWa('${a.id}')">Kirim API</button>` : ''}` : ''}</div></td></tr>`).join('')}</tbody></table></div>
         <p class="text-[11px] text-slate-500">Pembayaran tercatat otomatis dari Borderpay; tidak ada tombol "lunas manual" agar ledger tetap cocok dengan saldo gateway.</p>` : ''}
     </div>`;
   };
@@ -547,7 +553,7 @@ function vPinjaman() {
   };
   const tabBtn = (val, label) => `<button class="btn ${pinjFilter === val ? 'btn-p' : ''}" onclick="pinjFilter='${val}';render()">${label}</button>`;
   return `<div class="flex flex-wrap gap-2 justify-between items-center"><h2 class="font-bold text-white">Pinjaman, pencairan, dan angsuran</h2>
-    <input id="p-cari" class="inp" style="width:210px" placeholder="Cari peminjam / produk" value="${esc(pinjCari)}" oninput="pinjCari=this.value;render();setTimeout(()=>{const e=$('p-cari');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},0)" /></div>
+    <input id="p-cari" class="inp w-full sm:w-64 max-w-full" placeholder="Cari peminjam / produk" value="${esc(pinjCari)}" oninput="pinjCari=this.value;render();setTimeout(()=>{const e=$('p-cari');if(e){e.focus();e.setSelectionRange(e.value.length,e.value.length)}},0)" /></div>
     <div class="flex flex-wrap gap-1.5">
       ${tabBtn('semua', `Semua Berhasil &amp; Berjalan (${jmlBerhasil})`)}
       ${tabBtn('menunggu', `Menunggu Pencairan (${jmlMenunggu})`)}
@@ -973,7 +979,7 @@ function vPeminjam() {
     <td>${p.tier} <span class="text-slate-500">(${rp(S.tier.find((t) => t.tier === p.tier)?.plafon_mikro)})</span></td>
     <td>${p.rekening.map((r) => `<div class="mono">${esc(r.bank_code)} ${esc(r.account_number)}<div class="text-slate-500">${esc(r.account_name)}</div></div>`).join('') || '<span class="text-amber-300">belum ada</span>'}</td>
     <td class="text-right mono">${rp(p.posisi?.sisa_pokok)}</td><td class="text-right mono">${rp(p.posisi?.tabungan_simpanan_wajib)}</td>
-    <td class="text-right space-x-1"><button class="btn" onclick="formRekening('${p.id}')">+ Rekening</button><button class="btn" onclick="formUbah('${p.id}')">Ubah</button></td></tr>`).join('')}</tbody></table></div>`;
+    <td class="text-right"><div class="flex flex-wrap justify-end gap-1"><button class="btn" onclick="formRekening('${p.id}')">+ Rekening</button><button class="btn" onclick="formUbah('${p.id}')">Ubah</button></div></td></tr>`).join('')}</tbody></table></div>`;
 }
 const bankFields = `<input id="r-bank" class="inp mono" placeholder="Kode bank (BCA, MANDIRI, BNI, ...)" />
   <input id="r-no" class="inp mono" placeholder="Nomor rekening (angka saja)" /><input id="r-nm" class="inp" placeholder="Nama pemilik rekening" />`;
@@ -1011,7 +1017,7 @@ function vWa() {
   <div class="card overflow-x-auto"><table class="w-full"><thead><tr><th>Peminjam</th><th>Jenis</th><th>Jatuh tempo</th><th class="text-right">Total</th><th>Terakhir dikirim</th><th class="text-right">Aksi</th></tr></thead><tbody>
   ${S.antrean_wa.length ? S.antrean_wa.map((r) => `<tr><td>${esc(r.nama)}<div class="mono text-slate-500">${esc(r.no_hp_wa || 'tanpa nomor')}</div></td><td>${tag(r.jenis_pengingat)}</td><td class="mono">${r.jatuh_tempo}</td>
     <td class="text-right mono">${rp(r.total_tagihan)}${r.denda > 0 ? `<div class="text-red-400">denda ${rp(r.denda)}</div>` : ''}</td><td class="mono text-slate-500">${tgl(r.terakhir_dikirim_at)}</td>
-    <td class="text-right space-x-1"><button class="btn btn-g" onclick="ingatkanTagihanWa('${r.angsuran_id}')">WA + Link Bayar</button><button class="btn" ${r.no_hp_wa ? '' : 'disabled'} onclick="kirimWa('${r.angsuran_id}')">Kirim API</button></td></tr>`).join('') : '<tr><td colspan="6" class="text-slate-500">Tidak ada tagihan DITAGIH/TERLAMBAT.</td></tr>'}</tbody></table></div>
+    <td class="text-right"><div class="flex flex-wrap justify-end gap-1"><button class="btn btn-g" onclick="ingatkanTagihanWa('${r.angsuran_id}')">WA + Link Bayar</button><button class="btn" ${r.no_hp_wa ? '' : 'disabled'} onclick="kirimWa('${r.angsuran_id}')">Kirim API</button></div></td></tr>`).join('') : '<tr><td colspan="6" class="text-slate-500">Tidak ada tagihan DITAGIH/TERLAMBAT.</td></tr>'}</tbody></table></div>
   <h2 class="font-bold text-white pt-2">Riwayat</h2>
   <div class="card overflow-x-auto"><table class="w-full"><tbody>${S.notifikasi_wa.map((n, i) => `<tr><td class="mono text-slate-500">${String(n.created_at).slice(0, 16).replace('T', ' ')}</td><td class="mono">${esc(n.no_hp)}</td><td>${esc(n.jenis)}</td><td>${tag(n.status)}</td><td class="text-slate-400">${esc(String(n.pesan).slice(0, 90))}</td><td class="text-right"><button class="btn" onclick="bukaRiwayatWa(${i})">Buka WA</button></td></tr>`).join('') || '<tr><td class="text-slate-500">Belum ada.</td></tr>'}</tbody></table></div>`;
 }

@@ -11,23 +11,34 @@
 <link rel="apple-touch-icon" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#16211d;--mut:#5d6b65;--line:#d9ded9;--pri:#14594a;--warn:#9a5b00;--bad:#a52a20}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
-header{background:var(--pri);color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-header b{font-size:17px;margin-right:auto}nav{display:flex;gap:4px;padding:8px 12px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line)}
-nav button{background:none;color:var(--mut);white-space:nowrap}nav button.on{background:var(--pri);color:#fff}
-main{padding:16px;max-width:1040px;margin:auto}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));align-items:start}
-.grid3{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));margin-bottom:14px}
+*{box-sizing:border-box}
+html,body{max-width:100%;overflow-x:clip;-webkit-overflow-scrolling:touch}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;min-height:100dvh;touch-action:manipulation}
+header{background:var(--pri);color:#fff;padding:10px 16px;display:flex;gap:8px 12px;align-items:center;flex-wrap:wrap}
+.hdr-brand{display:flex;align-items:center;gap:10px;margin-right:auto;min-width:0}
+.hdr-brand b{font-size:17px;line-height:1.2}
+#info{font-size:12.5px;opacity:.92;max-width:100%}
+.hdr-act{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:860px){#info{order:3;flex-basis:100%;font-size:12px;opacity:.88}}
+nav{display:flex;gap:6px;padding:8px 14px;overflow-x:auto;-webkit-overflow-scrolling:touch;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10;max-width:100%}
+nav button{background:none;color:var(--mut);white-space:nowrap;flex-shrink:0}nav button.on{background:var(--pri);color:#fff}
+main{padding:14px 16px;max-width:1120px;margin:auto;min-width:0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));align-items:start}
+.grid3{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));margin-bottom:14px}
+.grid>*,.grid3>*,.stats>*,.card{min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}h2{font-size:15px;margin:0 0 10px}
-label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}input,select,textarea{width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--ink)}
-button,a.btn{font:inherit;border:0;border-radius:7px;padding:9px 14px;background:var(--pri);color:#fff;cursor:pointer;text-decoration:none;display:inline-block}button.sec,a.sec{background:#e6eae6;color:var(--ink)}button.bad{background:var(--bad)}button:disabled{opacity:.5;cursor:default}
+label{display:block;font-size:13px;color:var(--mut);margin:8px 0 3px}input,select,textarea{width:100%;max-width:100%;padding:9px;border:1px solid var(--line);border-radius:7px;font:inherit;background:#fff;color:var(--ink)}
+button,a.btn{font:inherit;border:0;border-radius:7px;padding:8px 14px;background:var(--pri);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:38px;white-space:nowrap;touch-action:manipulation;transition:transform .12s ease,opacity .15s ease}
+button:active:not(:disabled),a.btn:active{transform:scale(.97)}
+button.sec,a.sec{background:#e6eae6;color:var(--ink)}button.bad{background:var(--bad)}button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}.kv{display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px dashed var(--line)}.kv b,td.n{font-variant-numeric:tabular-nums;text-align:right}
 .big{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums}.mut{color:var(--mut);font-size:13px}.warn-txt{color:var(--warn);font-size:13px}.bad-txt{color:var(--bad);font-size:13px}
-.tbl{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 tr.klik{cursor:pointer}tr.klik:hover{background:#eef3ef}.tag{font-size:12px;border-radius:20px;padding:2px 8px;background:#e6eae6;white-space:nowrap}.tag.w{background:#fdeccc;color:var(--warn)}.tag.b{background:#f9dcd9;color:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr));gap:8px;margin-bottom:12px}
 .stat{background:#f8faf8;border:1px solid var(--line);border-radius:8px;padding:8px 10px}.stat span{display:block;font-size:12px;color:var(--mut)}.stat b{font-size:16px;font-variant-numeric:tabular-nums}
-.chk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;margin:6px 0}
-label.chk{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;color:var(--ink);cursor:pointer;background:#fafbfa}
+.chk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:6px;margin:6px 0}
+label.chk{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px;color:var(--ink);cursor:pointer;background:#fafbfa;touch-action:manipulation}
 label.chk.on{border-color:var(--warn);background:#fff8eb}
 label.chk span{display:flex;align-items:center;gap:6px}
 label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
@@ -35,13 +46,14 @@ label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
 .links a{color:var(--pri);text-decoration:none;border:1px solid var(--line);padding:3px 8px;border-radius:6px;background:#fafbfa}
 .links a:hover{background:#eef3ef}
 #toast{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:12px 14px;border-radius:8px;background:var(--ink);color:#fff;display:none;z-index:20}#toast.err{background:var(--bad)}
-#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:16px;z-index:15}#dlg.on{display:flex}#dlg .card{width:100%;max-width:460px;max-height:90vh;overflow:auto;margin:0}
+#dlg{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;padding:14px;z-index:15;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}#dlg.on{display:flex}#dlg .card{width:100%;max-width:520px;max-height:90dvh;overflow-y:auto;margin:auto}
 #cetak{display:none}
+#cetak .struk-logo{width:42px;height:42px;display:block;margin:0 auto 4px;border-radius:6px;object-fit:cover;filter:invert(1) grayscale(1) contrast(2.2);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 @media print{body>*:not(#cetak){display:none!important}body{background:#fff}#cetak{display:block;width:72mm;font:12px/1.4 monospace;color:#000}#cetak h3{text-align:center;margin:0 0 6px;font-size:13px}#cetak .kv{border:0;padding:0}@page{margin:4mm}}
 </style>
 </head>
 <body>
-<header><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.28)"><b>Kasir Gadai · CarloTech Finance</b><span id="info"></span><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></header>
+<header><div class="hdr-brand"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.28);flex-shrink:0"><b>Kasir Gadai · CarloTech Finance</b></div><span id="info"></span><div class="hdr-act"><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></div></header>
 <nav id="nav" hidden></nav>
 <main id="app"></main>
 <div id="toast" role="status"></div>
@@ -213,7 +225,7 @@ function vTaksir(){
     <label>Kondisi fisik utama</label><select id="grade">${opt('A','A · mulus, fungsi normal',F.grade)}${opt('B','B · lecet pemakaian (85%)',F.grade)}${opt('C','C · lecet berat / ada minus (70%)',F.grade)}</select>
     <label>Checklist minus kelengkapan &amp; kerusakan (otomatis hitung %)</label>
     <div class="chk-grid" id="chk-list">${opsi.map(([id,lbl,p])=>`<label class="chk ${F.minus[id]?'on':''}"><span><input type="checkbox" data-minus="${id}" ${F.minus[id]?'checked':''}>${esc(lbl)}</span><b class="mut">-${p}%</b></label>`).join('')}</div>
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:13px">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:13px">
       <span>Total potongan otomatis: <b id="pot-tot">${F.potongan}%</b> <span class="mut">(maks 50%)</span></span>
       <span style="display:flex;align-items:center;gap:4px"><span class="mut">Tambahan (%):</span><input id="pot_extra" type="number" min="0" max="50" value="${F.pot_extra}" style="width:66px;padding:4px 6px"></span>
     </div>
@@ -251,7 +263,7 @@ function vTaksir(){
       <div class="kv"><span>Total pinjaman maksimal</span><b>${rp(maksTotal)}</b></div>`:''}
       <label>Pinjaman yang diambil (kelipatan 50.000)</label>
       <div class="row" style="margin-top:0">
-        <input id="pokok" inputmode="numeric" style="flex:1" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}">
+        <input id="pokok" inputmode="numeric" style="flex:1;min-width:140px" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}">
         ${bonus>0?`<button type="button" class="sec" id="pakai-bonus">Maks + benefit (${rp(maksTotal)})</button>`:''}
       </div>
      </div><div>
@@ -384,7 +396,7 @@ function detail(g){
    ${ds.eligible?`<label class="chk on" id="wrap-diskon" style="margin:8px 0"><span><input type="checkbox" id="pakai_diskon" checked> Diskon sewa 50% (tebus 0–3 hari · hari ke-${ds.hari})</span><b style="color:var(--pri)">−${rp(ds.diskon)}</b></label>`:''}
    <div id="wc" hidden><label>Cicil pokok (kelipatan 50.000, boleh 0)</label><input id="cicil" inputmode="numeric" value="0"></div>
    <div class="kv"><span>Total bayar</span><b class="big" id="total"></b></div>
-   <label>Uang diterima</label><div class="row" style="margin-top:0"><input id="terima" inputmode="numeric" style="flex:1"><button class="sec" id="uang-pas" type="button">Uang pas</button></div>
+   <label>Uang diterima</label><div class="row" style="margin-top:0"><input id="terima" inputmode="numeric" style="flex:1;min-width:140px"><button class="sec" id="uang-pas" type="button">Uang pas</button></div>
    <div class="kv"><span>Kembalian</span><b id="kembali">-</b></div>
    <div class="row"><button id="bayar">Terima pembayaran</button></div>`:kv('Selesai',tgl(g.tgl_selesai))}</div></div>
    <div class="row"><button class="sec" id="sbg">Bukti SBG &amp; WA</button>${aktif?`<button class="sec" id="wa-ingatkan">Tagih via WA</button>`:''}<button class="sec" id="tutup">Tutup</button>
@@ -539,8 +551,8 @@ function bukaWaGadai(g){
 /* ---------- Cetak Thermal ---------- */
 const baris=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
 function cetak(html){$('#cetak').innerHTML=html;window.print()}
-const sbgHtml=g=>`<h3>CARLOTECH FINANCE<br>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p><p style="text-align:center;margin-top:10px">CarloTech Finance · finance.carlotech.my.id</p>`;
-const strukHtml=(g,x,u)=>`<h3>CARLOTECH FINANCE<br>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}<p style="text-align:center;margin-top:12px">CarloTech Finance · finance.carlotech.my.id</p>`;
+const sbgHtml=g=>`<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p><p style="text-align:center;margin-top:10px">CarloTech Finance · finance.carlotech.my.id</p>`;
+const strukHtml=(g,x,u)=>`<img class="struk-logo" src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="CarloTech Finance" referrerpolicy="no-referrer"><h3>CARLOTECH FINANCE<br>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}<p style="text-align:center;margin-top:12px">CarloTech Finance · finance.carlotech.my.id</p>`;
 
 /* ---------- Kas & Sinkron Dana ---------- */
 function vKas(){
@@ -612,6 +624,8 @@ let disentuh=false;
 app.addEventListener('input',()=>disentuh=true);
 $('#nav').onclick=async e=>{const t=e.target.dataset.tab;if(!t||!D)return;tab=t;render();disentuh=false;
   try{const baru=await api('snapshot');if(baru&&typeof baru==='object'){D=baru;if(!disentuh&&!sibuk&&tab===t&&D)render()}}catch(x){toast(x.message,true)}};
+$('#dlg').onclick=e=>{if(e.target===$('#dlg'))tutupDlg()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dlg').classList.contains('on'))tutupDlg()});
 $('#refresh').onclick=()=>jalan(async()=>{await muat();toast('Data dimuat ulang')});
 $('#keluar').onclick=()=>jalan(async()=>{try{await sb.auth.signOut()}catch{}D=null;F={};hasil=null;pilih=null;layarMasuk()});
 (async()=>{
