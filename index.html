@@ -86,12 +86,27 @@ const DEFAULT_CFG = {
 function cfg() {
   let s = {};
   try { s = JSON.parse(localStorage.getItem('simpin_cfg') || '{}'); } catch {}
-  return { url: s.url || DEFAULT_CFG.url, key: s.key || DEFAULT_CFG.key };
+  const rawUrl = String(s.url || '').trim().replace(/\/+$/, '');
+  const validUrl = /^https?:\/\/[a-z0-9.-]+/i.test(rawUrl) ? rawUrl : DEFAULT_CFG.url;
+  return { url: validUrl, key: String(s.key || '').trim() || DEFAULT_CFG.key };
 }
+const safeSupabaseFetch = async (input, init) => {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return new Response(JSON.stringify({ error: 'network_error', message: 'Perangkat sedang offline.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  }
+  try {
+    return await fetch(input, init);
+  } catch {
+    return new Response(JSON.stringify({ error: 'network_error', message: 'Gagal terhubung ke server Supabase. Periksa koneksi internet.' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+  }
+};
 function init() {
   const c = cfg();
-  sb = c.url && c.key ? supabase.createClient(c.url, c.key) : null;
-  $('conn').textContent = sb ? 'Terhubung ke ' + c.url.replace('https://', '') : 'Belum dikonfigurasi. Klik Koneksi.';
+  sb = c.url && c.key ? supabase.createClient(c.url, c.key, {
+    auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: false },
+    global: { fetch: safeSupabaseFetch },
+  }) : null;
+  $('conn').textContent = sb ? 'Terhubung ke ' + c.url.replace(/^https?:\/\//, '') : 'Belum dikonfigurasi. Klik Koneksi.';
 }
 function openCfg() {
   const c = cfg();
@@ -103,7 +118,10 @@ function openCfg() {
       <button class="btn btn-p" onclick="saveCfg()">Simpan</button></div>`);
 }
 function saveCfg() {
-  try { localStorage.setItem('simpin_cfg', JSON.stringify({ url: $('c-url').value.trim().replace(/\/$/, ''), key: $('c-key').value.trim() })); } catch {}
+  const url = $('c-url').value.trim().replace(/\/+$/, '');
+  const key = $('c-key').value.trim();
+  if (url && !/^https?:\/\/[a-z0-9.-]+/i.test(url)) return toast('URL Supabase harus diawali https://', 'error');
+  try { localStorage.setItem('simpin_cfg', JSON.stringify({ url, key })); } catch {}
   closeModal(); init();
 }
 let _onOk = null;
@@ -119,14 +137,31 @@ function konfirmasi(msg, fn, btnClass = 'btn-p', btnLabel = 'Ya, lanjutkan') {
 function runKonfirmasi() { const fn = _onOk; closeModal(); if (fn) fn(); }
 
 async function call(fn, body) {
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session) { logout(); throw new Error('Sesi berakhir'); }
+  let session = null;
+  try {
+    const { data, error } = await sb.auth.getSession();
+    if (error) throw error;
+    session = data?.session || null;
+    if (session?.expires_at && session.expires_at * 1000 - Date.now() < 120000) {
+      const ref = await sb.auth.refreshSession().catch(() => null);
+      if (ref?.data?.session) session = ref.data.session;
+    }
+  } catch (e) {
+    const msg = /fetch|network/i.test(e?.message || '') ? 'Gagal terhubung ke server Supabase. Periksa koneksi internet.' : (e?.message || 'Sesi berakhir');
+    throw new Error(msg);
+  }
+  if (!session) { await logout(); throw new Error('Sesi berakhir'); }
   const c = cfg();
-  const r = await fetch(`${c.url}/functions/v1/${fn}`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.access_token, apikey: c.key },
-    body: JSON.stringify(body),
-  });
+  let r;
+  try {
+    r = await fetch(`${c.url}/functions/v1/${fn}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.access_token, apikey: c.key },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Error('Gagal terhubung ke server Supabase. Periksa koneksi internet.');
+  }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.detail ? `${j.error}: ${j.detail}` : (j.error || 'HTTP ' + r.status));
   return j;
@@ -139,16 +174,23 @@ async function act(fn, body, okMsg, after) {
 async function login(e) {
   e.preventDefault();
   if (!sb) return openCfg();
-  const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
-  if (error) return toast(error.message, 'error');
-  await enter();
+  try {
+    const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
+    if (error) {
+      const msg = /fetch|network/i.test(error.message || '') ? 'Gagal terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.' : error.message;
+      return toast(msg, 'error');
+    }
+    await enter();
+  } catch {
+    toast('Gagal terhubung ke server Supabase. Periksa koneksi internet.', 'error');
+  }
 }
 async function enter() {
   try { await load(); } catch { return; }
   if (!S) return;
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
 }
-async function logout() { if (sb) await sb.auth.signOut(); S = null; G = null; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
+async function logout() { try { if (sb) await sb.auth.signOut(); } catch {} S = null; G = null; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
 async function load() {
   try {
     const [sRes, gRes] = await Promise.all([
@@ -258,7 +300,7 @@ function formModal() {
   modal(`<h3 class="font-bold text-white">Setor modal</h3>
     <label class="text-xs text-slate-400">Masuk ke kas</label>
     <select id="m-akun" class="inp"><option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
-    <input id="m-nom" type="number" min="100000" step="100000" class="inp mono" placeholder="Nominal (Rp)" />
+    <input id="m-nom" type="number" min="50000" step="50000" class="inp mono" placeholder="Nominal (Rp)" />
     <input id="m-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
     <p class="text-xs text-slate-500">Referensi yang sama tidak akan diposting dua kali.</p>
     <div class="flex justify-end gap-2"><button class="btn" onclick="closeModal()">Batal</button>
@@ -309,8 +351,8 @@ function vPengajuan() {
       <select id="f-pm" class="inp" onchange="simulasi()">${pm.length ? pm.map((p) => `<option value="${p.id}">${esc(p.nama)} (tier ${p.tier})</option>`).join('') : '<option value="">Tambah peminjam dulu</option>'}</select>
       <label class="text-xs text-slate-400">Produk</label>
       <select id="f-pr" class="inp" onchange="ubahProduk()">${S.produk.map((p) => `<option value="${p.kode}">${esc(p.nama)}</option>`).join('')}</select>
-      <label class="text-xs text-slate-400">Pokok (kelipatan Rp100.000)</label>
-      <input id="f-pk" type="number" step="100000" min="100000" value="1000000" class="inp mono" oninput="simulasi()" />
+      <label class="text-xs text-slate-400">Pokok (kelipatan Rp50.000 / Rp100.000)</label>
+      <input id="f-pk" type="number" step="50000" min="50000" value="1000000" class="inp mono" oninput="simulasi()" />
       <label class="text-xs text-slate-400">Tenor (bulan)</label>
       <select id="f-tn" class="inp" onchange="simulasi()"></select>
       <button class="btn btn-p w-full py-2" id="f-go">Simpan pengajuan</button>
@@ -398,7 +440,7 @@ function vPinjaman() {
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
-          <td class="text-right space-x-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn btn-g" onclick="kirimWa('${a.id}')">Kirim WA</button>` : ''}<button class="btn" onclick="bagikanTagihanWa('${a.id}')">Bagikan WA</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+          <td class="text-right space-x-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="ingatkanTagihanWa('${a.id}')">WA + Link</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="kirimWa('${a.id}')">Kirim API</button>` : ''}` : ''}</td></tr>`).join('')}</tbody></table></div>
         <p class="text-[11px] text-slate-500">Pembayaran tercatat otomatis dari Borderpay; tidak ada tombol "lunas manual" agar ledger tetap cocok dengan saldo gateway.</p>` : ''}
     </div>`;
   }).join('') : '<div class="card p-4 text-xs text-slate-500">Belum ada pinjaman.</div>');
@@ -722,24 +764,48 @@ function bukaRingkasanWa(pinjamanId) {
     waText,
   });
 }
-function bagikanTagihanWa(angsuranId) {
+async function ingatkanTagihanWa(angsuranId) {
   const a = S.angsuran_belum_lunas.find((x) => x.id === angsuranId);
-  if (!a) return;
-  const l = S.pinjaman.find((x) => x.id === a.pinjaman_id);
+  const q = (S.antrean_wa || []).find((x) => x.angsuran_id === angsuranId);
+  if (!a && !q) return toast('Data tagihan tidak ditemukan.', 'error');
+  const l = a ? S.pinjaman.find((x) => x.id === a.pinjaman_id) : null;
   const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
-  const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
-  const noHp = pm?.no_hp || l?.peminjam?.no_hp || '';
+  const nama = q?.nama || pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
+  const noHp = q?.no_hp_wa || pm?.no_hp || l?.peminjam?.no_hp || '';
+  const jatuhTempo = a?.jatuh_tempo || q?.jatuh_tempo || '-';
+  const denda = Number(a?.denda ?? q?.denda ?? 0);
+  const totalTagihan = Number(a?.total ?? q?.total_tagihan ?? 0);
+
+  let payRes = null, payErr = '';
+  try {
+    payRes = await call('simpin-admin', { action: 'buat_link', angsuran_id: angsuranId });
+  } catch (e) {
+    payErr = e?.message || 'Link bayar belum tersedia';
+  }
   const pesan = [
     `*PENGINGAT ANGSURAN SIMPIN*`,
     `Yth. ${nama},`,
-    `Angsuran ke-${a.ke} (${l?.produk_kode || ''})`,
-    `Jatuh tempo: ${a.jatuh_tempo}`,
-    a.denda > 0 ? `Denda keterlambatan: ${rp(a.denda)}` : '',
-    `*Total tagihan: ${rp(a.total)}*`,
-    `Status: ${a.status}`,
-    `Mohon konfirmasi atau hubungi admin untuk link pembayaran QRIS. Terima kasih.`,
+    a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : `Tagihan angsuran (${q?.jenis_pengingat || 'SIMPIN'})`,
+    `Jatuh tempo: ${jatuhTempo}`,
+    denda > 0 ? `Denda keterlambatan: ${rp(denda)}` : '',
+    `*Total tagihan: ${rp(totalTagihan)}*`,
+    payRes?.pay_url ? `Total bayar via QRIS: ${rp(payRes.customer_pays)} (termasuk biaya layanan ${rp(payRes.fee)})` : '',
+    payRes?.pay_url ? `Link pembayaran: ${payRes.pay_url}` : `Mohon konfirmasi pembayaran atau hubungi admin untuk link pembayaran.`,
+    `Terima kasih.`,
   ].filter(Boolean).join('\n');
-  bukaShareWaModal(`Bagikan tagihan #${a.ke} ke WhatsApp`, noHp, pesan);
+  const extraHtml = payRes?.pay_url
+    ? `<label class="text-xs text-slate-400">Link pembayaran QRIS</label>
+       <div class="flex gap-2"><input id="wa-pay-url" class="inp mono flex-1" readonly value="${esc(payRes.pay_url)}" onclick="this.select()" />
+       <button class="btn" onclick="salinTeks($('wa-pay-url').value)">Salin link</button></div>
+       <div class="text-xs text-slate-400">Total bayar anggota ${rp(payRes.customer_pays)} (termasuk biaya layanan ${rp(payRes.fee)}).</div>`
+    : `<div class="text-xs text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-lg p-2">Link pembayaran otomatis belum dibuat (${esc(payErr || 'periksa pengaturan payment gateway')}). Pesan pengingat tetap bisa dikirim ke WhatsApp.</div>`;
+  bukaShareWaModal(`Kirim Pengingat WA${a ? ' #' + a.ke : ''}`, noHp, pesan, extraHtml);
+}
+function bagikanTagihanWa(angsuranId) { return ingatkanTagihanWa(angsuranId); }
+function bukaRiwayatWa(idx) {
+  const n = (S.notifikasi_wa || [])[idx];
+  if (!n) return;
+  bukaShareWaModal('Kirim pesan WhatsApp manual', n.no_hp || '', n.pesan || '');
 }
 function bukaKwitansiJurnal(idx) {
   const row = S.jurnal[idx];
@@ -815,13 +881,13 @@ async function simpanUbah(id) { const b = { action: 'ubah_peminjam', peminjam_id
 // ----- WA & buku besar -----
 function vWa() {
   return `<h2 class="font-bold text-white">Antrean pengingat (${S.antrean_wa.length})</h2>
-  <div class="text-xs text-slate-500">Pengingat otomatis berjalan 08.00 WIB bila cron aktif. Tombol di sini untuk kirim manual.</div>
+  <div class="text-xs text-slate-400">Jika API WhatsApp otomatis (Vonage) belum terhubung, klik <b>WA + Link Bayar</b> untuk membuat link pembayaran dan langsung mengirim pesan ke WhatsApp.</div>
   <div class="card overflow-x-auto"><table class="w-full"><thead><tr><th>Peminjam</th><th>Jenis</th><th>Jatuh tempo</th><th class="text-right">Total</th><th>Terakhir dikirim</th><th class="text-right">Aksi</th></tr></thead><tbody>
   ${S.antrean_wa.length ? S.antrean_wa.map((r) => `<tr><td>${esc(r.nama)}<div class="mono text-slate-500">${esc(r.no_hp_wa || 'tanpa nomor')}</div></td><td>${tag(r.jenis_pengingat)}</td><td class="mono">${r.jatuh_tempo}</td>
     <td class="text-right mono">${rp(r.total_tagihan)}${r.denda > 0 ? `<div class="text-red-400">denda ${rp(r.denda)}</div>` : ''}</td><td class="mono text-slate-500">${tgl(r.terakhir_dikirim_at)}</td>
-    <td class="text-right"><button class="btn btn-g" ${r.no_hp_wa ? '' : 'disabled'} onclick="kirimWa('${r.angsuran_id}')">Kirim WA</button></td></tr>`).join('') : '<tr><td colspan="6" class="text-slate-500">Tidak ada tagihan DITAGIH/TERLAMBAT.</td></tr>'}</tbody></table></div>
+    <td class="text-right space-x-1"><button class="btn btn-g" onclick="ingatkanTagihanWa('${r.angsuran_id}')">WA + Link Bayar</button><button class="btn" ${r.no_hp_wa ? '' : 'disabled'} onclick="kirimWa('${r.angsuran_id}')">Kirim API</button></td></tr>`).join('') : '<tr><td colspan="6" class="text-slate-500">Tidak ada tagihan DITAGIH/TERLAMBAT.</td></tr>'}</tbody></table></div>
   <h2 class="font-bold text-white pt-2">Riwayat</h2>
-  <div class="card overflow-x-auto"><table class="w-full"><tbody>${S.notifikasi_wa.map((n) => `<tr><td class="mono text-slate-500">${String(n.created_at).slice(0, 16).replace('T', ' ')}</td><td class="mono">${esc(n.no_hp)}</td><td>${esc(n.jenis)}</td><td>${tag(n.status)}</td><td class="text-slate-400">${esc(String(n.pesan).slice(0, 90))}</td></tr>`).join('') || '<tr><td class="text-slate-500">Belum ada.</td></tr>'}</tbody></table></div>`;
+  <div class="card overflow-x-auto"><table class="w-full"><tbody>${S.notifikasi_wa.map((n, i) => `<tr><td class="mono text-slate-500">${String(n.created_at).slice(0, 16).replace('T', ' ')}</td><td class="mono">${esc(n.no_hp)}</td><td>${esc(n.jenis)}</td><td>${tag(n.status)}</td><td class="text-slate-400">${esc(String(n.pesan).slice(0, 90))}</td><td class="text-right"><button class="btn" onclick="bukaRiwayatWa(${i})">Buka WA</button></td></tr>`).join('') || '<tr><td class="text-slate-500">Belum ada.</td></tr>'}</tbody></table></div>`;
 }
 function vBuku() {
   return `<h2 class="font-bold text-white">Buku besar (100 baris terakhir, hanya baca)</h2><div class="card overflow-x-auto"><table class="w-full"><thead><tr><th>Referensi</th><th>Akun</th><th>Keterangan</th><th class="text-right">Debit</th><th class="text-right">Kredit</th><th class="text-right">Bukti</th></tr></thead><tbody>
@@ -831,7 +897,20 @@ function vBuku() {
 }
 
 init();
-(async () => { if (sb) { const { data } = await sb.auth.getSession(); if (data.session) await enter(); } })();
+(async () => {
+  if (!sb) return;
+  try {
+    const { data, error } = await sb.auth.getSession();
+    if (error) {
+      if (/fetch|network/i.test(error.message || '')) sb.auth.stopAutoRefresh?.();
+      $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.';
+      return;
+    }
+    if (data?.session) await enter();
+  } catch {
+    $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.';
+  }
+})();
 </script>
 </body>
 </html>

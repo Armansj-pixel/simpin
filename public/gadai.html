@@ -46,11 +46,22 @@ label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
 const DEFAULT_URL='https://pdqajttcffdqbdjycxfj.supabase.co';
 const DEFAULT_KEY='sb_publishable_y2WxiTTxkl3iHumnLrGiVA_f6rHNOKG';
 function loadCfg(){
-  try{const c=JSON.parse(localStorage.getItem('simpin_cfg')||'{}');return {url:c.url||DEFAULT_URL,key:c.key||DEFAULT_KEY}}
-  catch{return {url:DEFAULT_URL,key:DEFAULT_KEY}}
+  try{
+    const c=JSON.parse(localStorage.getItem('simpin_cfg')||'{}');
+    const rawUrl=String(c.url||'').trim().replace(/\/+$/,'');
+    const validUrl=/^https?:\/\/[a-z0-9.-]+/i.test(rawUrl)?rawUrl:DEFAULT_URL;
+    return {url:validUrl,key:String(c.key||'').trim()||DEFAULT_KEY};
+  }catch{return {url:DEFAULT_URL,key:DEFAULT_KEY}}
 }
+const safeSupabaseFetch=async(input,init)=>{
+  if(typeof navigator!=='undefined'&&navigator.onLine===false){
+    return new Response(JSON.stringify({error:'network_error',message:'Perangkat sedang offline.'}),{status:503,headers:{'Content-Type':'application/json'}});
+  }
+  try{return await fetch(input,init)}
+  catch{return new Response(JSON.stringify({error:'network_error',message:'Gagal terhubung ke server Supabase. Periksa koneksi internet.'}),{status:503,headers:{'Content-Type':'application/json'}})}
+};
 const CFG=loadCfg();
-const sb=supabase.createClient(CFG.url,CFG.key);
+const sb=supabase.createClient(CFG.url,CFG.key,{auth:{detectSessionInUrl:false,persistSession:true,autoRefreshToken:false},global:{fetch:safeSupabaseFetch}});
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
@@ -87,23 +98,41 @@ async function salinTeks(txt){
   }catch{toast('Gagal menyalin pesan',true)}
 }
 async function api(action,data={}){
-  const {data:r,error}=await sb.functions.invoke('simpin-gadai',{body:{action,...data}});
-  if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch{}throw new Error(m)}
+  try{
+    const {data:s}=await sb.auth.getSession();
+    const sess=s?.session;
+    if(sess?.expires_at&&sess.expires_at*1000-Date.now()<120000){await sb.auth.refreshSession().catch(()=>null)}
+  }catch{}
+  let res;
+  try{res=await sb.functions.invoke('simpin-gadai',{body:{action,...data}})}
+  catch{throw new Error('Gagal terhubung ke server Supabase. Periksa koneksi internet.')}
+  const {data:r,error}=res;
+  if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch{}if(/fetch|network/i.test(m||''))m='Gagal terhubung ke server Supabase. Periksa koneksi internet.';throw new Error(m)}
   return r;
 }
 let sibuk=false;
 async function jalan(fn){if(sibuk){toast('Tunggu, proses sebelumnya belum selesai');return}sibuk=true;document.body.style.cursor='wait';try{await fn()}catch(e){toast(e.message,true)}finally{sibuk=false;document.body.style.cursor=''}}
-async function muat(){D=await api('snapshot');render()}
-const sesiBuka=()=>D.sesi.find(s=>!s.ditutup_at);
-const admin=()=>D.role==='admin';
+async function muat(){const d=await api('snapshot');if(!d||typeof d!=='object')throw new Error('Data Kasir Gadai tidak tersedia');D=d;render()}
+const sesiBuka=()=>D?.sesi?.find(s=>!s.ditutup_at);
+const admin=()=>D?.role==='admin';
 
 function layarMasuk(){
-  $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=true;$('#info').textContent='';
+  $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=true;$('#nav').innerHTML='';$('#info').textContent='';
   app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><h2>Masuk Kasir Gadai</h2><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
-  $('#fm').onsubmit=e=>{e.preventDefault();jalan(async()=>{const {error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)throw new Error('Email atau kata sandi salah');await muat()})};
+  $('#fm').onsubmit=e=>{e.preventDefault();jalan(async()=>{
+    let res;
+    try{res=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value})}
+    catch{throw new Error('Gagal terhubung ke server Supabase. Periksa koneksi internet.')}
+    if(res?.error){
+      const msg=/fetch|network/i.test(res.error.message||'')?'Gagal terhubung ke server Supabase. Periksa koneksi internet.':'Email atau kata sandi salah';
+      throw new Error(msg);
+    }
+    await muat();
+  })};
 }
 
 function render(){
+  if(!D)return layarMasuk();
   const tabs=[['taksir','Taksir & gadai'],['kasir','Tebus & perpanjang'],['kas','Kas & Sinkron SIMPIN'],...(admin()?[['atur','Pengaturan']]:[])];
   $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=false;
   $('#nav').innerHTML=tabs.map(([k,n])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${n}</button>`).join('');
@@ -226,7 +255,7 @@ function vTaksir(){
     const rinci=()=>{
       const p=num($('#pokok').value);F.pokok=p;
       const adm=Math.max(ceil100(bps(p,h.admin_bps)),h.admin_min), sw=ceil100(bps(p,h.sewa_bps)), terima=Math.max(p-adm,0);
-      $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin (${pct(h.admin_bps)}, min ${rp(h.admin_min)})</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(terima)}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`;
+      $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin (${pct(h.admin_bps)}, min ${rp(h.admin_min)})</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(terima)}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Tebus cepat (0–3 hari)</span><b>Diskon sewa 50% (${rp(sw-Math.floor(sw/2))})</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`;
       const warn=[];
       if(!sesiBuka())warn.push(['bad','Kasir belum dibuka di menu Kas.']);
       if(p<50000||p%50000!==0)warn.push(['bad','Pinjaman harus kelipatan Rp50.000 (min Rp50.000).']);
@@ -297,6 +326,16 @@ function vTaksir(){
 }
 
 /* ---------- Tebus & perpanjang ---------- */
+function infoDiskonSewa(g){
+  if(!g||g.status!=='AKTIF')return {eligible:false,hari:0,diskon:0,sewa:g?.tagihan?.sewa||0,tebus:g?.tagihan?.tebus||0};
+  const a=new Date(String(g.tgl_gadai).slice(0,10)+'T00:00:00Z'), b=new Date(hariIni()+'T00:00:00Z');
+  const hari=Math.max(0,Math.round((b-a)/864e5)), t=g.tagihan||{};
+  const eligible=hari<=3&&!(t.denda>0)&&Number(t.periode||1)<=1&&Number(t.sewa||0)>0;
+  const diskon=eligible?Math.floor(Number(t.sewa)/2):0;
+  const sewa=Number(t.sewa||0)-diskon;
+  const tebus=Number(t.pokok||0)+sewa+Number(t.denda||0);
+  return {eligible,hari,diskon,sewa,tebus};
+}
 function status(g){
   if(g.status!=='AKTIF')return `<span class="tag">${esc(g.status)}</span>`;
   if(g.tagihan.siap_lelang)return '<span class="tag b">SIAP LELANG</span>';
@@ -321,7 +360,7 @@ function vKasir(){
   $('#saring').value=saring;
   const daftar=()=>{const q=cari.toLowerCase(), batas=new Date(Date.now()+7*3600e3+7*864e5).toISOString().slice(0,10);
     const l=D.gadai.filter(x=>(saring==='selesai'?x.status!=='AKTIF':x.status==='AKTIF')&&(saring!=='tempo'||x.jatuh_tempo<=batas)&&(saring!=='lelang'||x.tagihan.siap_lelang)&&[x.no_sbg,x.nasabah,x.no_hp,x.nomor_seri,x.nama_barang].join(' ').toLowerCase().includes(q));
-    $('#daftar').innerHTML=l.length?`<table><tr><th>Bukti</th><th>Nasabah</th><th>Barang</th><th>Jatuh tempo</th><th>Tebus hari ini</th></tr>${l.map(x=>`<tr class="klik" tabindex="0" data-id="${x.id}"><td>${esc(x.no_sbg)}<br>${status(x)}</td><td>${esc(x.nasabah)}<br><span class="mut">${esc(x.no_hp)}</span></td><td>${esc(x.nama_barang)}<br><span class="mut">${esc(x.nomor_seri)}</span></td><td>${tgl(x.jatuh_tempo)}</td><td class="n">${x.status==='AKTIF'?rp(x.tagihan.tebus):'-'}</td></tr>`).join('')}</table>`:'<p class="mut">Tidak ada data.</p>'};
+    $('#daftar').innerHTML=l.length?`<table><tr><th>Bukti</th><th>Nasabah</th><th>Barang</th><th>Jatuh tempo</th><th>Tebus hari ini</th></tr>${l.map(x=>{const ds=infoDiskonSewa(x);return `<tr class="klik" tabindex="0" data-id="${x.id}"><td>${esc(x.no_sbg)}<br>${status(x)}</td><td>${esc(x.nasabah)}<br><span class="mut">${esc(x.no_hp)}</span></td><td>${esc(x.nama_barang)}<br><span class="mut">${esc(x.nomor_seri)}</span></td><td>${tgl(x.jatuh_tempo)}</td><td class="n">${x.status==='AKTIF'?rp(ds.tebus)+(ds.eligible?`<br><span class="mut">Diskon sewa 50% (hr ke-${ds.hari})</span>`:''):'-'}</td></tr>`}).join('')}</table>`:'<p class="mut">Tidak ada data.</p>'};
   $('#cari').oninput=e=>{cari=e.target.value;daftar()};
   $('#saring').onchange=e=>{saring=e.target.value;daftar()};
   const buka=e=>{const tr=e.target.closest('[data-id]');if(tr&&(e.type==='click'||e.key==='Enter')){pilih=tr.dataset.id;vKasir();scrollTo(0,0)}};
@@ -329,12 +368,13 @@ function vKasir(){
   daftar(); if(g)detail(g);
 }
 function detail(g){
-  const aktif=g.status==='AKTIF', t=g.tagihan;
+  const aktif=g.status==='AKTIF', t=g.tagihan, ds=infoDiskonSewa(g);
   const kv=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
   $('#detail').innerHTML=`<div class="card"><h2>${esc(g.no_sbg)} ${status(g)}</h2><div class="grid"><div>
-   ${kv('Nasabah',esc(g.nasabah))}${kv('No. HP',esc(g.no_hp||'-'))}${kv('NIK',esc(g.nik||'-'))}${kv('Barang',esc(g.nama_barang)+' · grade '+esc(g.grade))}${kv('IMEI / seri',esc(g.nomor_seri||'-'))}${kv('Kelengkapan',esc(g.kelengkapan||'-'))}${kv('Taksiran',rp(g.taksiran))}${kv('Pinjaman awal',rp(g.pokok_awal))}${kv('Tanggal gadai',tgl(g.tgl_gadai))}${kv('Jatuh tempo',tgl(g.jatuh_tempo))}
+   ${kv('Nasabah',esc(g.nasabah))}${kv('No. HP',esc(g.no_hp||'-'))}${kv('NIK',esc(g.nik||'-'))}${kv('Barang',esc(g.nama_barang)+' · grade '+esc(g.grade))}${kv('IMEI / seri',esc(g.nomor_seri||'-'))}${kv('Kelengkapan',esc(g.kelengkapan||'-'))}${kv('Taksiran',rp(g.taksiran))}${kv('Pinjaman awal',rp(g.pokok_awal))}${kv('Tanggal gadai',tgl(g.tgl_gadai))}${kv('Umur gadai',ds.hari+' hari'+(ds.eligible?' (berhak diskon sewa 50%)':''))}${kv('Jatuh tempo',tgl(g.jatuh_tempo))}
    </div><div>${aktif?`${kv('Sisa pokok',rp(t.pokok))}${kv(`Sewa modal (${t.periode} periode)`,rp(t.sewa))}${kv('Denda',rp(t.denda))}
    <label>Transaksi</label><select id="jenis"><option value="TEBUS">Tebus (lunas, barang diambil)</option><option value="PERPANJANG">Perpanjang (bayar sewa, boleh cicil pokok)</option></select>
+   ${ds.eligible?`<label class="chk on" id="wrap-diskon" style="margin:8px 0"><span><input type="checkbox" id="pakai_diskon" checked> Diskon sewa 50% (tebus 0–3 hari · hari ke-${ds.hari})</span><b style="color:var(--pri)">−${rp(ds.diskon)}</b></label>`:''}
    <div id="wc" hidden><label>Cicil pokok (kelipatan 50.000, boleh 0)</label><input id="cicil" inputmode="numeric" value="0"></div>
    <div class="kv"><span>Total bayar</span><b class="big" id="total"></b></div>
    <label>Uang diterima</label><div class="row" style="margin-top:0"><input id="terima" inputmode="numeric" style="flex:1"><button class="sec" id="uang-pas" type="button">Uang pas</button></div>
@@ -352,18 +392,20 @@ function detail(g){
   if($('#batal'))$('#batal').onclick=()=>jalan(async()=>{if(await tanya(`Batalkan ${g.no_sbg}? Uang ${rp(g.pokok_awal-g.biaya_admin)} harus kembali ke laci.`))await aksi('batal',{},'Gadai dibatalkan')});
   if($('#serah'))$('#serah').onclick=()=>jalan(async()=>{if(await tanya('Uang kelebihan sudah diserahkan ke nasabah?'))await aksi('serahkan_kelebihan',{},'Penyerahan tercatat')});
   if(!aktif)return;
-  const total=()=>{const j=$('#jenis').value;$('#wc').hidden=j==='TEBUS';return (j==='TEBUS'?t.pokok:num($('#cicil').value))+t.sewa+t.denda};
+  const pakaiDiskon=()=>$('#jenis').value==='TEBUS'&&ds.eligible&&Boolean($('#pakai_diskon')?.checked);
+  const total=()=>{const j=$('#jenis').value;$('#wc').hidden=j==='TEBUS';if($('#wrap-diskon'))$('#wrap-diskon').hidden=j!=='TEBUS';const sewaBayar=pakaiDiskon()?ds.sewa:t.sewa;return (j==='TEBUS'?t.pokok:num($('#cicil').value))+sewaBayar+t.denda};
   const segar=()=>{const n=total(), u=num($('#terima').value);$('#total').textContent=rp(n);$('#kembali').textContent=u>=n?rp(u-n):'-'};
   $('#jenis').onchange=segar;
+  if($('#pakai_diskon'))$('#pakai_diskon').onchange=e=>{e.target.closest('label.chk').classList.toggle('on',e.target.checked);segar()};
   $('#cicil').oninput=e=>{fmtInput(e.target);segar()};
   $('#terima').oninput=e=>{fmtInput(e.target);segar()};
   $('#uang-pas').onclick=()=>{const n=total();$('#terima').value=n?n.toLocaleString('id-ID'):'';segar()};
   segar();
-  $('#bayar').onclick=()=>jalan(async()=>{const j=$('#jenis').value, n=total(), u=num($('#terima').value), c=j==='TEBUS'?0:num($('#cicil').value);
+  $('#bayar').onclick=()=>jalan(async()=>{const j=$('#jenis').value, n=total(), u=num($('#terima').value), c=j==='TEBUS'?0:num($('#cicil').value), disc=pakaiDiskon()?ds.diskon:0;
     if(j==='PERPANJANG'&&(c%50000!==0||c>=t.pokok))throw new Error('Cicilan pokok harus kelipatan Rp50.000 dan kurang dari sisa pokok (gunakan Tebus untuk melunasi)');
     if(u<n)throw new Error('Uang diterima kurang');
-    if(!await tanya(`${j==='TEBUS'?'Tebus':'Perpanjang'} ${g.no_sbg}, terima ${rp(n)}?`))return;
-    const r=await aksi('bayar',{jenis:j,cicil_pokok:c,total_dilihat:n},j==='TEBUS'?'Lunas. Serahkan barang ke nasabah.':'Perpanjangan tersimpan');
+    if(!await tanya(`${j==='TEBUS'?'Tebus':'Perpanjang'} ${g.no_sbg}, terima ${rp(n)}${disc>0?` (termasuk diskon sewa 50%: −${rp(disc)})`:''}?`))return;
+    const r=await aksi('bayar',{jenis:j,cicil_pokok:c,total_dilihat:n,...(disc>0?{diskon_sewa:disc}:{})},j==='TEBUS'?'Lunas. Serahkan barang ke nasabah.':'Perpanjangan tersimpan');
     bukaBuktiBayar(D.gadai.find(x=>x.id===g.id)||g,r.data,u)});
 }
 
@@ -426,6 +468,7 @@ function bukaBuktiSBG(g){
     `Pinjaman: ${rp(g.pokok_awal)} (Admin ${rp(g.biaya_admin)})`,
     `*Diterima: ${rp(diterima)}*`,
     `Sewa modal/${g.periode_hari} hr: ${pct(g.sewa_bps)}`,
+    `Tebus 0-3 hari setelah gadai: diskon sewa 50%.`,
     `Jatuh tempo: ${tgl(g.jatuh_tempo)}`,
     `Mohon simpan bukti ini untuk penebusan/perpanjangan.`,
   ].filter(Boolean).join('\n');
@@ -453,7 +496,7 @@ function bukaBuktiBayar(g,x,u){
   }, strukHtml(g,x,u));
 }
 function bukaWaGadai(g){
-  const t=g.tagihan;
+  const t=g.tagihan, ds=infoDiskonSewa(g);
   const waText=[
     `*PENGINGAT GADAI — ${g.no_sbg}*`,
     `Yth. ${g.nasabah},`,
@@ -461,8 +504,9 @@ function bukaWaGadai(g){
     `Jatuh tempo: ${tgl(g.jatuh_tempo)}`,
     `Sisa pokok: ${rp(t.pokok)}`,
     `Sewa modal (${t.periode} periode): ${rp(t.sewa)}`,
+    ds.eligible?`Diskon tebus cepat 0–3 hari (50% sewa): -${rp(ds.diskon)}`:'',
     t.denda>0?`Denda: ${rp(t.denda)}`:'',
-    `*Total tebus hari ini: ${rp(t.tebus)}*`,
+    `*Total tebus hari ini: ${rp(ds.tebus)}*`,
     `Jika ingin perpanjang cukup bayar sewa modal${t.denda>0?' + denda':''}. Terima kasih.`,
   ].filter(Boolean).join('\n');
   $('#dlg-box').innerHTML=`<h2>Tagih / Ingatkan via WhatsApp</h2>
@@ -482,7 +526,7 @@ function bukaWaGadai(g){
 /* ---------- Cetak Thermal ---------- */
 const baris=(a,b)=>`<div class="kv"><span>${a}</span><b>${b}</b></div>`;
 function cetak(html){$('#cetak').innerHTML=html;window.print()}
-const sbgHtml=g=>`<h3>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan. Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p>`;
+const sbgHtml=g=>`<h3>SURAT BUKTI GADAI<br>${esc(g.no_sbg)}</h3>${baris('Tanggal',tgl(g.tgl_gadai))}${baris('Nasabah',esc(g.nasabah))}${baris('NIK',esc(g.nik))}<hr>${baris('Barang',esc(g.nama_barang))}${baris('IMEI/seri',esc(g.nomor_seri||'-'))}${baris('Lengkap',esc(g.kelengkapan||'-'))}<p>${esc(g.catatan)}</p><hr>${baris('Taksiran',rp(g.taksiran))}${baris('Pinjaman',rp(g.pokok_awal))}${baris('Admin',rp(g.biaya_admin))}${baris('Diterima',rp(g.pokok_awal-g.biaya_admin))}${baris(`Sewa/${g.periode_hari} hr`,pct(g.sewa_bps))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}<hr><p>Sewa modal dihitung per periode berjalan (tebus 0–3 hari setelah gadai mendapat diskon sewa 50%). Lewat jatuh tempo dikenakan denda ${pct(g.denda_bps)}. Bila tidak ditebus atau diperpanjang sampai ${g.tenggang_hari} hari setelah jatuh tempo, barang dapat dilelang; kelebihan hasil lelang menjadi hak nasabah. Nasabah menyatakan barang ini miliknya sendiri.</p><p style="margin-top:28px">Nasabah (.............) &nbsp; Petugas (.............)</p>`;
 const strukHtml=(g,x,u)=>`<h3>${x.jenis==='TEBUS'?'BUKTI TEBUS':'BUKTI PERPANJANGAN'}<br>${esc(g.no_sbg)}</h3>${baris('Waktu',new Date(x.created_at).toLocaleString('id-ID'))}${baris('Nasabah',esc(g.nasabah))}${baris('Barang',esc(g.nama_barang))}<hr>${baris('Pokok',rp(x.pokok))}${baris('Sewa modal',rp(x.sewa))}${baris('Denda',rp(x.denda))}${baris('TOTAL',rp(x.arus_kas))}${baris('Tunai',rp(u))}${baris('Kembali',rp(u-x.arus_kas))}${x.jenis==='PERPANJANG'?`<hr>${baris('Sisa pokok',rp(g.pokok))}${baris('Jatuh tempo',tgl(g.jatuh_tempo))}`:''}`;
 
 /* ---------- Kas & Sinkron SIMPIN ---------- */
@@ -553,11 +597,26 @@ function vAtur(){
 
 let disentuh=false;
 app.addEventListener('input',()=>disentuh=true);
-$('#nav').onclick=async e=>{const t=e.target.dataset.tab;if(!t)return;tab=t;render();disentuh=false;
-  try{const baru=await api('snapshot');D=baru;if(!disentuh&&!sibuk&&tab===t)render()}catch(x){toast(x.message,true)}};
+$('#nav').onclick=async e=>{const t=e.target.dataset.tab;if(!t||!D)return;tab=t;render();disentuh=false;
+  try{const baru=await api('snapshot');if(baru&&typeof baru==='object'){D=baru;if(!disentuh&&!sibuk&&tab===t&&D)render()}}catch(x){toast(x.message,true)}};
 $('#refresh').onclick=()=>jalan(async()=>{await muat();toast('Data dimuat ulang')});
-$('#keluar').onclick=()=>jalan(async()=>{await sb.auth.signOut();D=null;F={};hasil=null;pilih=null;layarMasuk()});
-sb.auth.getSession().then(({data})=>{if(!data.session)return layarMasuk();jalan(async()=>{try{await muat()}catch(e){layarMasuk();throw e}})});
+$('#keluar').onclick=()=>jalan(async()=>{try{await sb.auth.signOut()}catch{}D=null;F={};hasil=null;pilih=null;layarMasuk()});
+(async()=>{
+  try{
+    const {data,error}=await sb.auth.getSession();
+    if(error){
+      if(/fetch|network/i.test(error.message||''))sb.auth.stopAutoRefresh?.();
+      layarMasuk();
+      toast('Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.',true);
+      return;
+    }
+    if(!data?.session)return layarMasuk();
+    await jalan(async()=>{try{await muat()}catch(e){layarMasuk();throw e}});
+  }catch{
+    layarMasuk();
+    toast('Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.',true);
+  }
+})();
 </script>
 </body>
 </html>
