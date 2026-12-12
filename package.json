@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",
-    "build": "node -e \"const fs=require('fs');fs.mkdirSync('public',{recursive:true});fs.copyFileSync('index.html','public/index.html');console.log('Static site ready')\"",
+    "build": "node -e \"const fs=require('fs'),p=require('path');fs.mkdirSync('public',{recursive:true});fs.copyFileSync('index.html','public/index.html');if(fs.existsSync('src/assets/images')){fs.mkdirSync('public/src/assets/images',{recursive:true});for(const f of fs.readdirSync('src/assets/images'))fs.copyFileSync(p.join('src/assets/images',f),p.join('public/src/assets/images',f));}console.log('Static site ready')\"",
     "lint": "node --check server.js"
   },
   "dependencies": {

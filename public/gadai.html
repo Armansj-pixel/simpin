@@ -6,6 +6,9 @@
 <meta name="description" content="Kasir Gadai CarloTech Finance — taksiran barang, Surat Bukti Gadai, penebusan, dan perpanjangan (finance.carlotech.my.id)." />
 <meta property="og:title" content="Kasir Gadai · CarloTech Finance" />
 <meta property="og:description" content="Kasir Gadai CarloTech Finance — taksiran barang, Surat Bukti Gadai, penebusan, dan perpanjangan (finance.carlotech.my.id)." />
+<meta property="og:image" content="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<link rel="icon" type="image/jpeg" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<link rel="apple-touch-icon" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
 <style>
 :root{--bg:#f4f5f2;--card:#fff;--ink:#16211d;--mut:#5d6b65;--line:#d9ded9;--pri:#14594a;--warn:#9a5b00;--bad:#a52a20}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
@@ -38,7 +41,7 @@ label.chk input{width:auto;margin:0;padding:0;accent-color:var(--pri)}
 </style>
 </head>
 <body>
-<header><b>Kasir Gadai · CarloTech Finance</b><span id="info"></span><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></header>
+<header><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid rgba(255,255,255,.28)"><b>Kasir Gadai · CarloTech Finance</b><span id="info"></span><a class="sec btn" href="/">Panel Admin</a><button class="sec" id="refresh" hidden>Muat ulang</button><button class="sec" id="keluar" hidden>Keluar</button></header>
 <nav id="nav" hidden></nav>
 <main id="app"></main>
 <div id="toast" role="status"></div>
@@ -121,7 +124,7 @@ const admin=()=>D?.role==='admin';
 
 function layarMasuk(){
   $('#nav').hidden=$('#keluar').hidden=$('#refresh').hidden=true;$('#nav').innerHTML='';$('#info').textContent='';
-  app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><h2>Masuk Kasir Gadai · CarloTech Finance</h2><p class="mut" style="margin:-4px 0 8px">finance.carlotech.my.id</p><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
+  app.innerHTML=`<form class="card" id="fm" style="max-width:360px;margin:40px auto"><div style="display:flex;align-items:center;gap:10px;margin-bottom:8px"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:40px;height:40px;border-radius:10px;object-fit:cover"><div><h2 style="margin:0">Masuk Kasir Gadai</h2><div class="mut" style="font-size:12px">CarloTech Finance · finance.carlotech.my.id</div></div></div><label>Email</label><input id="em" type="email" required autocomplete="username"><label>Kata sandi</label><input id="pw" type="password" required autocomplete="current-password"><div class="row"><button>Masuk</button></div></form>`;
   $('#fm').onsubmit=e=>{e.preventDefault();jalan(async()=>{
     let res;
     try{res=await sb.auth.signInWithPassword({email:$('#em').value.trim(),password:$('#pw').value})}
@@ -418,7 +421,10 @@ function tampilBuktiModal(d,printHtml){
   const rowsHtml=d.rows.map(([k,v])=>`<div class="kv"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('');
   $('#dlg-box').innerHTML=`<div style="border:1px solid var(--line);border-radius:8px;padding:12px;background:#fafbfa">
     <div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding-bottom:8px;margin-bottom:8px">
-      <div><div class="mut" style="font-size:11px;text-transform:uppercase">Kasir Gadai · CarloTech Finance</div><b>${esc(d.judul)}</b></div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" style="width:32px;height:32px;border-radius:7px;object-fit:cover">
+        <div><div class="mut" style="font-size:11px;text-transform:uppercase">Kasir Gadai · CarloTech Finance</div><b>${esc(d.judul)}</b></div>
+      </div>
       <span class="tag">${esc(d.status)}</span>
     </div>
     ${rowsHtml}
@@ -440,6 +446,7 @@ function tampilBuktiModal(d,printHtml){
   $('#bk-png').onclick=()=>unduhBuktiPng(d);
   $('#bk-close').onclick=tutupDlg;
 }
+const _logoImg=new Image();_logoImg.src='/src/assets/images/carlotech_finance_logo_1797071285327.jpg';
 function unduhBuktiPng(d){
   const scale=2, w=500, pad=24, h=190+d.rows.length*25;
   const c=document.createElement('canvas');c.width=w*scale;c.height=h*scale;
@@ -447,8 +454,10 @@ function unduhBuktiPng(d){
   ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);
   ctx.strokeStyle='#d9ded9';ctx.lineWidth=2;ctx.strokeRect(1,1,w-2,h-2);
   let y=30;
-  ctx.fillStyle='#5d6b65';ctx.font='bold 11px system-ui,sans-serif';ctx.fillText('KASIR GADAI · CARLOTECH FINANCE',pad,y);y+=20;
-  ctx.fillStyle='#14594a';ctx.font='bold 17px system-ui,sans-serif';ctx.fillText(d.judul,pad,y);y+=14;
+  const hasLogo=_logoImg.complete&&_logoImg.naturalWidth>0, tx=hasLogo?pad+40:pad;
+  if(hasLogo){ctx.save();ctx.beginPath();ctx.roundRect(pad,18,32,32,6);ctx.clip();ctx.drawImage(_logoImg,pad,18,32,32);ctx.restore();}
+  ctx.fillStyle='#5d6b65';ctx.font='bold 11px system-ui,sans-serif';ctx.fillText('KASIR GADAI · CARLOTECH FINANCE',tx,y);y+=20;
+  ctx.fillStyle='#14594a';ctx.font='bold 17px system-ui,sans-serif';ctx.fillText(d.judul,tx,y);y+=14;
   ctx.strokeStyle='#d9ded9';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(pad,y);ctx.lineTo(w-pad,y);ctx.stroke();ctx.setLineDash([]);y+=22;
   for(const [k,v] of d.rows){
     ctx.fillStyle='#5d6b65';ctx.font='12px system-ui,sans-serif';ctx.textAlign='left';ctx.fillText(String(k),pad,y);

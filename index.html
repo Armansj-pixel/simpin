@@ -7,6 +7,9 @@
 <meta name="description" content="Panel admin pinjaman, kasir gadai, dan pembukuan CarloTech Finance (finance.carlotech.my.id)." />
 <meta property="og:title" content="CarloTech Finance · Panel Admin" />
 <meta property="og:description" content="Panel admin pinjaman, kasir gadai, dan pembukuan CarloTech Finance (finance.carlotech.my.id)." />
+<meta property="og:image" content="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<link rel="icon" type="image/jpeg" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
+<link rel="apple-touch-icon" href="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
@@ -38,8 +41,8 @@
 <!-- LOGIN -->
 <div id="login" class="min-h-screen flex items-center justify-center p-4">
   <form onsubmit="login(event)" class="card p-6 w-full max-w-sm space-y-3">
-    <div class="flex items-center justify-between"><div><h1 class="font-bold text-white">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div>
-      <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a><button type="button" class="btn" onclick="openCfg()">Koneksi</button></div></div>
+    <div class="flex items-center justify-between gap-2"><div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg border border-slate-700 object-cover shrink-0" /><div><h1 class="font-bold text-white leading-tight">CarloTech Finance</h1><div class="text-[11px] text-slate-400">finance.carlotech.my.id</div></div></div>
+      <div class="flex gap-2"><a href="/gadai.html" class="btn">Kasir Gadai</a></div></div>
     <div id="conn" class="text-xs text-slate-400"></div>
     <input id="em" type="email" required placeholder="Email admin" class="inp" />
     <input id="pw" type="password" required placeholder="Password" class="inp" />
@@ -51,7 +54,7 @@
 <div id="app" class="hidden">
   <header class="sticky top-0 z-30 bg-[#0b0e14]/95 backdrop-blur border-b border-slate-800">
     <div class="max-w-7xl mx-auto px-4 py-2 flex items-center justify-between gap-3 flex-wrap">
-      <div class="flex items-baseline gap-2"><b class="text-white">CarloTech Finance</b><span class="text-[11px] text-slate-400 hidden md:inline">finance.carlotech.my.id</span></div>
+      <div class="flex items-center gap-2.5"><img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-8 h-8 rounded-lg border border-slate-700 object-cover shrink-0" /><div class="flex items-baseline gap-2"><b class="text-white">CarloTech Finance</b><span class="text-[11px] text-slate-400 hidden md:inline">finance.carlotech.my.id</span></div></div>
       <nav id="nav" class="flex gap-1 text-xs overflow-x-auto"></nav>
       <div class="flex gap-2 items-center"><span id="who" class="text-xs text-slate-500 hidden sm:inline"></span>
         <button id="btn-notif" type="button" class="btn flex items-center gap-1.5" onclick="bukaNotifikasi()" title="Notifikasi pengajuan &amp; pencairan">
@@ -113,7 +116,7 @@ function init() {
     auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: false },
     global: { fetch: safeSupabaseFetch },
   }) : null;
-  $('conn').textContent = sb ? 'Terhubung ke ' + c.url.replace(/^https?:\/\//, '') : 'Belum dikonfigurasi. Klik Koneksi.';
+  $('conn').textContent = sb ? 'Terhubung ke ' + c.url.replace(/^https?:\/\//, '') : 'Konfigurasi server belum tersedia.';
 }
 function openCfg() {
   const c = cfg();
@@ -184,7 +187,7 @@ async function login(e) {
   try {
     const { error } = await sb.auth.signInWithPassword({ email: $('em').value.trim(), password: $('pw').value });
     if (error) {
-      const msg = /fetch|network/i.test(error.message || '') ? 'Gagal terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.' : error.message;
+      const msg = /fetch|network/i.test(error.message || '') ? 'Gagal terhubung ke server Supabase. Periksa koneksi internet.' : error.message;
       return toast(msg, 'error');
     }
     await enter();
@@ -668,9 +671,12 @@ function bukaKwitansiModal(d) {
   const statusOk = ['BERHASIL', 'LUNAS', 'AKTIF', 'TERCATAT'].includes(d.status);
   modal(`<div id="kwitansi-card" class="bg-white text-slate-900 rounded-xl p-5 space-y-3 border border-slate-200">
       <div class="flex items-start justify-between gap-2 border-b border-dashed border-slate-300 pb-3">
-        <div>
-          <div class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">CarloTech Finance · Bukti Transaksi</div>
-          <div class="text-base font-extrabold text-slate-900">${esc(d.judul)}</div>
+        <div class="flex items-center gap-2.5">
+          <img src="/src/assets/images/carlotech_finance_logo_1797071285327.jpg" alt="Logo CarloTech Finance" referrerpolicy="no-referrer" class="w-9 h-9 rounded-lg object-cover border border-slate-200 shrink-0" />
+          <div>
+            <div class="text-[11px] font-bold tracking-wider text-slate-500 uppercase">CarloTech Finance · Bukti Transaksi</div>
+            <div class="text-base font-extrabold text-slate-900">${esc(d.judul)}</div>
+          </div>
         </div>
         <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${statusOk ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-amber-50 text-amber-700 border-amber-300'}">${esc(d.status)}</span>
       </div>
@@ -705,6 +711,8 @@ function bukaKwitansiModal(d) {
       </div>
     </div>`);
 }
+const _logoImg = new Image();
+_logoImg.src = '/src/assets/images/carlotech_finance_logo_1797071285327.jpg';
 function unduhKwitansiPng() {
   if (!_kwData) return;
   const d = _kwData, scale = 2, w = 520, pad = 28;
@@ -723,11 +731,21 @@ function unduhKwitansiPng() {
   ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2; ctx.strokeRect(1, 1, w - 2, h - 2);
 
   let y = 34;
+  const hasLogo = _logoImg.complete && _logoImg.naturalWidth > 0;
+  const tx = hasLogo ? pad + 44 : pad;
+  if (hasLogo) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(pad, 20, 36, 36, 6);
+    ctx.clip();
+    ctx.drawImage(_logoImg, pad, 20, 36, 36);
+    ctx.restore();
+  }
   ctx.fillStyle = '#64748b'; ctx.font = 'bold 11px Inter, system-ui, sans-serif';
-  ctx.fillText('CARLOTECH FINANCE · BUKTI TRANSAKSI', pad, y);
+  ctx.fillText('CARLOTECH FINANCE · BUKTI TRANSAKSI', tx, y);
   y += 22;
   ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px Inter, system-ui, sans-serif';
-  ctx.fillText(d.judul, pad, y);
+  ctx.fillText(d.judul, tx, y);
 
   // Status badge
   const st = String(d.status || '');
@@ -1011,12 +1029,12 @@ init();
     const { data, error } = await sb.auth.getSession();
     if (error) {
       if (/fetch|network/i.test(error.message || '')) sb.auth.stopAutoRefresh?.();
-      $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.';
+      $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.';
       return;
     }
     if (data?.session) await enter();
   } catch {
-    $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet atau Koneksi.';
+    $('conn').textContent = 'Tidak dapat terhubung ke server Supabase. Periksa koneksi internet.';
   }
 })();
 </script>
