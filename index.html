@@ -296,6 +296,7 @@ function render() {
 function vRingkasan() {
   const p = S.pos_dana || {};
   const kasManual = p.kas_manual ?? p.kas_manual_saldo ?? p.saldo_kas_manual ?? p.saldo_manual ?? 0;
+  const kasDana = p.kas_dana ?? 0;
   const card = (l, v, sub, c = 'text-white') => `<div class="card p-4"><div class="text-[11px] uppercase text-slate-400">${l}</div><div class="text-xl font-bold mono ${c}">${rp(v)}</div><div class="text-[11px] text-slate-500 mt-1">${sub}</div></div>`;
   const n = (st) => S.pinjaman.filter((x) => st.includes(x.status)).length;
   return `
@@ -304,7 +305,7 @@ function vRingkasan() {
       <button class="btn" onclick="formTransferKas()">Transfer antar-kas</button>
       <button class="btn" onclick="act('simpin-admin',{action:'job_harian'},'Job harian selesai')">Jalankan job harian</button></div></div>
   <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-    ${card('Kas tersedia pencairan', p.kas_tersedia_pencairan, 'Borderpay: ' + rp(p.kas_saldo) + ' · Manual: ' + rp(kasManual), 'text-emerald-400')}
+    ${card('Kas tersedia pencairan', p.kas_tersedia_pencairan, 'Borderpay: ' + rp(p.kas_borderpay) + ' · DANA: ' + rp(kasDana) + ' · Manual: ' + rp(kasManual), 'text-emerald-400')}
     ${card('Piutang pokok', p.piutang_pokok, 'Modal disetor: ' + rp(p.modal_disetor))}
     ${card('Titipan simpanan wajib', p.titipan, 'Terkunci: ' + rp(p.titipan_terkunci), 'text-amber-400')}
     ${card('Kuota kasbon tersisa', S.kuota_kasbon, 'Pendapatan tercatat: ' + rp(p.pendapatan), 'text-cyan-400')}
@@ -380,7 +381,7 @@ async function kirimMutasiGadai() {
 function formModal() {
   modal(`<h3 class="font-bold text-white">Setor modal</h3>
     <label class="text-xs text-slate-400">Masuk ke kas</label>
-    <select id="m-akun" class="inp"><option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
+    <select id="m-akun" class="inp"><option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_DANA">Kas DANA / QRIS DANA</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
     <input id="m-nom" type="number" min="50000" step="50000" class="inp mono" placeholder="Nominal (Rp)" />
     <input id="m-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
     <p class="text-xs text-slate-500">Referensi yang sama tidak akan diposting dua kali.</p>
@@ -395,11 +396,11 @@ async function setor() {
 function formTransferKas() {
   modal(`<h3 class="font-bold text-white">Transfer antar-kas</h3>
     <label class="text-xs text-slate-400">Dari kas</label>
-    <select id="tk-dari" class="inp" onchange="$('tk-ke').value=this.value==='KAS_BORDERPAY'?'KAS_MANUAL':'KAS_BORDERPAY'">
-      <option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
+    <select id="tk-dari" class="inp">
+      <option value="KAS_BORDERPAY">Kas Borderpay</option><option value="KAS_DANA">Kas DANA / QRIS DANA</option><option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option></select>
     <label class="text-xs text-slate-400">Ke kas</label>
     <select id="tk-ke" class="inp">
-      <option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option><option value="KAS_BORDERPAY">Kas Borderpay</option></select>
+      <option value="KAS_MANUAL">Kas Manual (Tunai / Rekening)</option><option value="KAS_DANA">Kas DANA / QRIS DANA</option><option value="KAS_BORDERPAY">Kas Borderpay</option></select>
     <input id="tk-nom" type="number" min="1000" step="1000" class="inp mono" placeholder="Nominal (Rp)" />
     <input id="tk-biaya" type="number" min="0" step="500" value="0" class="inp mono" placeholder="Biaya transfer (Rp, opsional)" />
     <input id="tk-ref" class="inp mono" placeholder="Referensi unik (opsional)" />
