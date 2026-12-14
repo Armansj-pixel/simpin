@@ -270,7 +270,7 @@ function vTaksir(){
       <div class="kv"><span>Pinjaman maksimal standar (${pct(h.ltv_bps)})</span><b>${rp(h.pinjaman_maks)}</b></div>
       ${bonus>0?`<div class="kv"><span>Benefit nasabah rajin (acak sistem, maks Rp1 jt)</span><b style="color:var(--pri)">+${rp(bonus)}</b></div>
       <div class="kv"><span>Total pinjaman maksimal</span><b>${rp(maksTotal)}</b></div>`:''}
-      <label>Pinjaman yang diambil (kelipatan 50.000)</label>
+      <label>Pinjaman yang diambil (minimal Rp50.000, nominal bebas)</label>
       <div class="row" style="margin-top:0">
         <input id="pokok" inputmode="numeric" style="flex:1;min-width:140px" value="${(F.pokok??h.pinjaman_maks).toLocaleString('id-ID')}">
         ${bonus>0?`<button type="button" class="sec" id="pakai-bonus">Maks + benefit (${rp(maksTotal)})</button>`:''}
@@ -285,7 +285,7 @@ function vTaksir(){
       $('#rinci').innerHTML=`<div class="kv"><span>Biaya admin (${pct(h.admin_bps)}, min ${rp(h.admin_min)})</span><b>${rp(adm)}</b></div><div class="kv"><span>Diterima nasabah</span><b class="big">${rp(terima)}</b></div><div class="kv"><span>Sewa modal per ${h.periode_hari} hari (${pct(h.sewa_bps)})</span><b>${rp(sw)}</b></div><div class="kv"><span>Tebus cepat (0–3 hari)</span><b>Diskon sewa 50% (${rp(sw-Math.floor(sw/2))})</b></div><div class="kv"><span>Jatuh tempo</span><b>${h.tenor_hari} hari · tenggang ${h.tenggang_hari} hari</b></div><div class="kv"><span>Denda lewat jatuh tempo</span><b>${pct(h.denda_bps)} sekali</b></div>`;
       const warn=[];
       if(!sesiBuka())warn.push(['bad','Kasir belum dibuka di menu Kas.']);
-      if(p<50000||p%50000!==0)warn.push(['bad','Pinjaman harus kelipatan Rp50.000 (min Rp50.000).']);
+      if(p<50000)warn.push(['bad','Pinjaman minimal Rp50.000. Nominal tidak harus kelipatan tertentu.']);
       if(p>maksTotal)warn.push(['bad',`Pinjaman melebihi batas maksimal ${rp(maksTotal)}.`]);
       else if(p>h.pinjaman_maks&&bonus>0)warn.push(['warn',`Menggunakan tambahan limit benefit nasabah rajin sebesar ${rp(p-h.pinjaman_maks)} (dari bonus ${rp(bonus)}).`]);
       if(sesiBuka()&&terima>D.kas_tunai)warn.push(['bad',`Saldo laci (${rp(D.kas_tunai)}) kurang dari dana diterima (${rp(terima)}). Isi laci dari Kas Manual/Borderpay di menu Kas.`]);
@@ -300,7 +300,7 @@ function vTaksir(){
     if(!sesiBuka())throw new Error('Buka kas terlebih dahulu di menu Kas');
     if(!F.nama_barang.trim())throw new Error('Isi nama barang');
     if(['HP','LAPTOP'].includes(F.kategori)&&!F.nomor_seri.trim())throw new Error('IMEI / nomor seri wajib diisi untuk HP & laptop');
-    if(!F.pokok||F.pokok<50000||F.pokok%50000!==0)throw new Error('Pinjaman harus kelipatan Rp50.000');
+    if(!F.pokok||F.pokok<50000)throw new Error('Pinjaman minimal Rp50.000');
     if(hasil&&F.pokok>maksTotal)throw new Error('Pinjaman melebihi batas maksimal');
     const nsb={peminjam_id:F.peminjam_id||undefined,nama:$('#n_nama').value.trim(),nik:$('#n_nik').value.trim(),no_hp:$('#n_hp').value.trim(),alamat:$('#n_alamat').value.trim()};
     if(!nsb.nama)throw new Error('Isi nama nasabah');
