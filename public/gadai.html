@@ -101,6 +101,8 @@ const waUrl=(hp,txt)=>`https://wa.me/${waPhone(hp)}?text=${encodeURIComponent(tx
 
 let D=null, tab='taksir', pilih=null, cari='', saring='aktif', F={}, hasil=null;
 const refs={};
+let qrGadaiAktif='';
+function salinQRGadai(){if(qrGadaiAktif)salinTeks(qrGadaiAktif)}
 const refUntuk=k=>refs[k]??=crypto.randomUUID();
 
 function toast(m,err){const t=$('#toast');t.textContent=m;t.className=err?'err':'';t.style.display='block';clearTimeout(t.h);t.h=setTimeout(()=>t.style.display='none',err?7000:3500)}
@@ -405,7 +407,7 @@ function detail(g){
    <div class="kv"><span>Total bayar</span><b class="big" id="total"></b></div>
    <label>Uang diterima</label><div class="row" style="margin-top:0"><input id="terima" inputmode="numeric" style="flex:1;min-width:140px"><button class="sec" id="uang-pas" type="button">Uang pas</button></div>
    <div class="kv"><span>Kembalian</span><b id="kembali">-</b></div>
-   <div class="row"><button id="bayar">Terima pembayaran</button></div>`:kv('Selesai',tgl(g.tgl_selesai))}</div></div>
+   <div class="row"><button id="bayar">Terima pembayaran tunai</button>${admin()?'<button class="sec" id="qris-dana" type="button">QRIS DANA</button>':''}</div>`:kv('Selesai',tgl(g.tgl_selesai))}</div></div>
    <div class="row"><button class="sec" id="sbg">Bukti SBG &amp; WA</button>${aktif?`<button class="sec" id="wa-ingatkan">Tagih via WA</button>`:''}<button class="sec" id="tutup">Tutup</button>
    ${aktif&&admin()&&t.siap_lelang?'<button class="bad" id="lelang">Catat hasil lelang</button>':''}
    ${aktif&&admin()&&g.tgl_gadai===hariIni()?'<button class="bad" id="batal">Batalkan (salah input)</button>':''}
@@ -433,6 +435,31 @@ function detail(g){
     if(!await tanya(`${j==='TEBUS'?'Tebus':'Perpanjang'} ${g.no_sbg}, terima ${rp(n)}${disc>0?` (termasuk diskon sewa 50%: −${rp(disc)})`:''}?`))return;
     const r=await aksi('bayar',{jenis:j,cicil_pokok:c,total_dilihat:n,...(disc>0?{diskon_sewa:disc}:{})},j==='TEBUS'?'Lunas. Serahkan barang ke nasabah.':'Perpanjangan tersimpan');
     bukaBuktiBayar(D.gadai.find(x=>x.id===g.id)||g,r.data,u,{disc,sewaAsli:t.sewa,pokokSebelum:t.pokok,cicil:c})});
+  if(admin())$('#qris-dana').onclick=()=>jalan(async()=>{
+    const j=$('#jenis').value, c=j==='TEBUS'?0:num($('#cicil').value), disc=pakaiDiskon()?ds.diskon:0;
+    if(disc>0)throw new Error('QRIS DANA belum mendukung diskon tebus loyalitas 50%. Matikan opsi diskon atau gunakan pembayaran tunai.');
+    if(j==='PERPANJANG'&&(c%50000!==0||c>=t.pokok))throw new Error('Cicilan pokok harus kelipatan Rp50.000 dan kurang dari sisa pokok.');
+    const n=total();
+    const {data:r,error}=await sb.functions.invoke('dana-create-payment',{body:{gadai_id:g.id,jenis_gadai:j,cicil_pokok:c}});
+    if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch{}throw new Error(m)}
+    if(!r?.qr_string||!r?.amount_due)throw new Error('Respons QRIS DANA tidak lengkap.');
+    qrGadaiAktif=r.qr_string;
+    const qrUrl='https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=12&data='+encodeURIComponent(r.qr_string);
+    const exp=r.expires_at?new Date(r.expires_at).toLocaleString('id-ID'):'-';
+    const pesan=['*TAGIHAN GADAI — CARLOTECH FINANCE*','Bukti: '+g.no_sbg,'Nasabah: '+g.nasabah,'Barang: '+g.nama_barang,'Jenis: '+j,'*Nominal tepat: '+rp(r.amount_due)+'*','Mohon scan QRIS dan bayar sesuai nominal hingga rupiah terakhir.','Terima kasih.'].join('\n');
+    $('#dlg-box').innerHTML='<h2>QRIS DANA · Gadai</h2><div style="text-align:center">' +
+      '<div style="background:#fff;border-radius:12px;padding:10px;display:inline-block"><img src="'+esc(qrUrl)+'" alt="QRIS DANA" width="260" height="260" style="width:260px;max-width:100%;height:auto"></div>' +
+      '<div class="mut">Nominal tagihan</div><div style="font-size:22px;font-weight:800">'+rp(r.nominal)+'</div>' +
+      '<div class="mut">Transfer tepat dengan kode unik</div><div style="font-size:24px;font-weight:800;color:var(--pri)">'+rp(r.amount_due)+'</div>' +
+      '<p style="font-size:12px;color:var(--warn)">Bayar persis sesuai nominal di atas agar sistem dapat mencocokkan pembayaran.</p>' +
+      '<p class="mut" style="font-size:11px">Berlaku sampai: '+esc(exp)+'</p></div>' +
+      '<div class="row" style="justify-content:flex-end;flex-wrap:wrap"><button class="sec" id="qg-copy">Salin kode QR</button><button class="sec" id="qg-wa">Bagikan WA</button><button class="sec" id="qg-close">Tutup</button></div>' +
+      '<p class="mut" style="font-size:12px">Setelah dibayar, notifikasi DANA di HP admin akan dicocokkan otomatis. Muat ulang kasir untuk memperbarui status gadai.</p>';
+    $('#dlg').classList.add('on');
+    $('#qg-copy').onclick=salinQRGadai;
+    $('#qg-wa').onclick=()=>window.open(waUrl(g.no_hp,pesan),'_blank','noopener');
+    $('#qg-close').onclick=tutupDlg;
+  });
 }
 
 /* ---------- Bukti, Cetak, PNG & WhatsApp ---------- */
