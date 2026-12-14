@@ -668,24 +668,44 @@ async function danaBayar(id) {
   }
 }
 async function linkBayar(id) {
-  const r = await act('simpin-admin', { action: 'buat_link', angsuran_id: id }, null);
-  if (!r?.pay_url) return;
-  const a = S.angsuran_belum_lunas.find((x) => x.id === id);
-  const l = a ? S.pinjaman.find((x) => x.id === a.pinjaman_id) : null;
-  const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
-  const hp = pm?.no_hp || l?.peminjam?.no_hp || '';
-  const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
-  const pesan = [
-    `*TAGIHAN ANGSURAN — CARLOTECH FINANCE*`,
-    `Nama: ${nama}`,
-    a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : '',
-    a ? `Jatuh tempo: ${a.jatuh_tempo}` : '',
-    `Total bayar: ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)})`,
-    `Link bayar QRIS: ${r.pay_url}`,
-    `Terima kasih.`,
-  ].filter(Boolean).join('\n');
-  bukaShareWaModal('Link bayar & bagikan WA', hp, pesan, `<input class="inp mono" readonly value="${esc(r.pay_url)}" onclick="this.select()" />
-    <div class="text-xs text-slate-400">Total bayar anggota ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)}).</div>`);
+  // Jangan gunakan act() di sini: act() ikut memuat ulang seluruh snapshot.
+  // Jika snapshot gagal setelah tagihan berhasil dibuat, respons pay_url ikut hilang
+  // dan modal pembayaran tidak pernah tampil.
+  modal(`<h3 class="font-bold text-white">Menghubungkan ke Borderpay</h3>
+    <p class="text-slate-300 text-sm">Sedang membuat atau mengambil link pembayaran QRIS. Mohon tunggu...</p>
+    <div class="flex items-center gap-2 text-xs text-amber-300"><span class="animate-pulse">●</span> Memproses tagihan</div>`);
+  try {
+    const r = await call('simpin-admin', { action: 'buat_link', angsuran_id: id });
+    if (!r?.pay_url) {
+      const alasan = r?.error || r?.message || 'Server tidak mengirimkan URL pembayaran.';
+      modal(`<h3 class="font-bold text-red-300">Link Borderpay belum tersedia</h3>
+        <p class="text-slate-300 text-sm">${esc(alasan)}</p>
+        <p class="text-xs text-slate-500">Tagihan belum dapat ditampilkan. Periksa konfigurasi kanal QRIS dan respons Borderpay.</p>
+        <div class="flex justify-end"><button class="btn" onclick="closeModal()">Tutup</button></div>`);
+      return;
+    }
+    const a = S.angsuran_belum_lunas.find((x) => x.id === id);
+    const l = a ? S.pinjaman.find((x) => x.id === a.pinjaman_id) : null;
+    const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
+    const hp = pm?.no_hp || l?.peminjam?.no_hp || '';
+    const nama = pm?.nama || l?.peminjam?.nama || 'Bapak/Ibu';
+    const pesan = [
+      `*TAGIHAN ANGSURAN — CARLOTECH FINANCE*`,
+      `Nama: ${nama}`,
+      a ? `Angsuran ke-${a.ke} (${l?.produk_kode || ''})` : '',
+      a ? `Jatuh tempo: ${a.jatuh_tempo}` : '',
+      `Total bayar: ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)})`,
+      `Link bayar QRIS: ${r.pay_url}`,
+      `Terima kasih.`,
+    ].filter(Boolean).join('\n');
+    bukaShareWaModal('Link bayar & bagikan WA', hp, pesan, `<input class="inp mono" readonly value="${esc(r.pay_url)}" onclick="this.select()" />
+      <div class="text-xs text-slate-400">Total bayar anggota ${rp(r.customer_pays)} (termasuk biaya layanan ${rp(r.fee)}).</div>`);
+  } catch (e) {
+    modal(`<h3 class="font-bold text-red-300">Gagal membuat link Borderpay</h3>
+      <p class="text-slate-300 text-sm">${esc(e?.message || 'Terjadi kesalahan saat menghubungi server.')}</p>
+      <p class="text-xs text-slate-500">Tidak ada status lunas yang diubah oleh proses ini.</p>
+      <div class="flex justify-end"><button class="btn" onclick="closeModal()">Tutup</button></div>`);
+  }
 }
 function kirimWa(id) { act('simpin-wa', { action: 'kirim_pengingat', angsuran_id: id }, 'Pengingat diproses (cek tab WhatsApp)'); }
 
