@@ -544,8 +544,8 @@ function vPinjaman() {
       ${angs.length ? `<div class="overflow-x-auto"><table class="w-full"><thead><tr><th>Ke</th><th>Jatuh tempo</th><th class="text-right">Pokok+bunga</th><th class="text-right">Simp.</th><th class="text-right">Denda</th><th class="text-right">Total</th><th>Status</th><th class="text-right">Aksi</th></tr></thead><tbody>
         ${angs.map((a) => `<tr><td>#${a.ke}</td><td class="mono">${a.jatuh_tempo}</td><td class="text-right mono">${rp(+a.pokok + +a.bunga)}</td><td class="text-right mono">${rp(a.simpanan_wajib)}</td>
           <td class="text-right mono ${a.denda > 0 ? 'text-red-400' : 'text-slate-600'}">${rp(a.denda)}</td><td class="text-right mono font-semibold text-white">${rp(a.total)}</td><td>${tag(a.status)}</td>
-          <td class="text-right"><div class="flex flex-wrap justify-end gap-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Link bayar</button><button class="btn btn-g" onclick="ingatkanTagihanWa('${a.id}')">WA + Link</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="kirimWa('${a.id}')">Kirim API</button>` : ''}` : ''}</div></td></tr>`).join('')}</tbody></table></div>
-        <p class="text-[11px] text-slate-500">Pembayaran tercatat otomatis dari Borderpay; tidak ada tombol "lunas manual" agar ledger tetap cocok dengan saldo gateway.</p>` : ''}
+          <td class="text-right"><div class="flex flex-wrap justify-end gap-1">${['MENUNGGU', 'DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="linkBayar('${a.id}')">Borderpay</button><button class="btn btn-g" onclick="danaBayar('${a.id}')">QRIS DANA</button><button class="btn" onclick="ingatkanTagihanWa('${a.id}')">WA + Link</button>${['DITAGIH', 'TERLAMBAT'].includes(a.status) ? `<button class="btn" onclick="kirimWa('${a.id}')">Kirim API</button>` : ''}` : ''}</div></td></tr>`).join('')}</tbody></table></div>
+        <p class="text-[11px] text-slate-500">Borderpay tetap tersedia. QRIS DANA memakai nominal unik; pembayaran otomatis dicocokkan dari notifikasi DANA di HP admin. Tidak ada tombol lunas manual.</p>` : ''}
     </div>`;
   };
   const renderGrouped = () => {
@@ -618,6 +618,52 @@ async function kirimKonfirmasiManual(id) {
 }
 function batalkanManual(id) {
   konfirmasi('Batalkan pengajuan payout manual ini?', () => act('simpin-payout', { action: 'batalkan_manual', payout_id: id }, 'Payout manual dibatalkan'), 'btn-r', 'Batalkan');
+}
+const _danaBusy = new Set();
+async function danaBayar(id) {
+  if (_danaBusy.has(id)) return;
+  _danaBusy.add(id);
+  try {
+    const r = await call('dana-create-payment', { angsuran_id: id });
+    if (!r?.qr_string || !r?.amount_due) throw new Error('Respons QRIS DANA tidak lengkap.');
+    const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=12&data=' + encodeURIComponent(r.qr_string);
+    const a = S?.angsuran_belum_lunas?.find((x) => x.id === id);
+    const l = a ? S.pinjaman.find((x) => x.id === a.pinjaman_id) : null;
+    const pm = l ? S.peminjam.find((x) => x.id === l.peminjam_id) : null;
+    const nama = pm?.nama || l?.peminjam?.nama || 'Anggota';
+    const exp = r.expires_at ? new Date(r.expires_at).toLocaleString('id-ID') : '-';
+    const pesan = [
+      '*TAGIHAN ANGSURAN — CARLOTECH FINANCE*',
+      'Nama: ' + nama,
+      a ? 'Angsuran ke-' + a.ke + ' (' + (l?.produk_kode || '') + ')' : '',
+      a ? 'Jatuh tempo: ' + a.jatuh_tempo : '',
+      '*Nominal tepat: ' + rp(r.amount_due) + '*',
+      'Mohon scan QRIS dan bayar sesuai nominal hingga rupiah terakhir.',
+      'Terima kasih.',
+    ].filter(Boolean).join('\n');
+    const qrText = JSON.stringify(r.qr_string).replace(/</g, '\\u003c');
+    const wa = esc(waUrl(pm?.no_hp || l?.peminjam?.no_hp || '', pesan));
+    modal('<div class="text-center space-y-2">' +
+      '<h3 class="font-bold text-white text-lg">QRIS DANA · Angsuran</h3>' +
+      '<p class="text-xs text-slate-400">' + esc(nama) + ' · ' + (a ? 'Angsuran #' + esc(a.ke) : 'Tagihan') + '</p>' +
+      '<div class="bg-white rounded-xl p-3 inline-block"><img src="' + esc(qrUrl) + '" alt="QRIS DANA" width="280" height="280" class="w-64 h-64 max-w-full object-contain" /></div>' +
+      '<div class="text-xs text-slate-400">Nominal tagihan</div>' +
+      '<div class="text-2xl font-bold text-emerald-400 mono">' + rp(r.nominal) + '</div>' +
+      '<div class="text-xs text-slate-400">Transfer tepat dengan kode unik</div>' +
+      '<div class="text-xl font-bold text-white mono">' + rp(r.amount_due) + '</div>' +
+      '<div class="text-[11px] text-amber-300">Bayar persis sesuai nominal di atas. Kode unik diperlukan agar sistem dapat mencocokkan pembayaran.</div>' +
+      '<div class="text-[11px] text-slate-500">Berlaku sampai: ' + esc(exp) + '</div>' +
+      '<div class="flex flex-wrap justify-center gap-2">' +
+      '<button class="btn" onclick="salinTeks(\'' + Number(r.amount_due) + '\')">Salin nominal</button>' +
+      '<button class="btn" onclick="salinTeks(' + qrText + ')">Salin kode QR</button>' +
+      '<button class="btn btn-g" onclick="window.open(\'' + wa + '\',\'_blank\',\'noopener\')">Bagikan WA</button></div>' +
+      '<p class="text-xs text-slate-400 text-left">Setelah anggota membayar, notifikasi DANA di HP admin akan dicocokkan otomatis. Tutup jendela ini lalu tekan <b>Muat ulang</b> untuk memperbarui status angsuran.</p>' +
+      '<div class="flex justify-end"><button class="btn btn-p" onclick="closeModal()">Selesai</button></div></div>');
+  } catch (e) {
+    toast(e?.message || 'Gagal membuat QRIS DANA.', 'error');
+  } finally {
+    _danaBusy.delete(id);
+  }
 }
 async function linkBayar(id) {
   const r = await act('simpin-admin', { action: 'buat_link', angsuran_id: id }, null);
