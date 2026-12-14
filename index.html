@@ -619,6 +619,8 @@ async function kirimKonfirmasiManual(id) {
 function batalkanManual(id) {
   konfirmasi('Batalkan pengajuan payout manual ini?', () => act('simpin-payout', { action: 'batalkan_manual', payout_id: id }, 'Payout manual dibatalkan'), 'btn-r', 'Batalkan');
 }
+let _danaQrText = '';
+function salinDANAQR() { if (_danaQrText) salinTeks(_danaQrText); }
 const _danaBusy = new Set();
 async function danaBayar(id) {
   if (_danaBusy.has(id)) return;
@@ -641,7 +643,7 @@ async function danaBayar(id) {
       'Mohon scan QRIS dan bayar sesuai nominal hingga rupiah terakhir.',
       'Terima kasih.',
     ].filter(Boolean).join('\n');
-    const qrText = JSON.stringify(r.qr_string).replace(/</g, '\\u003c');
+    _danaQrText = r.qr_string;
     const wa = esc(waUrl(pm?.no_hp || l?.peminjam?.no_hp || '', pesan));
     modal('<div class="text-center space-y-2">' +
       '<h3 class="font-bold text-white text-lg">QRIS DANA · Angsuran</h3>' +
